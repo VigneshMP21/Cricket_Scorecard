@@ -1,16 +1,13 @@
 <?php
 // includes/send_feedback.php
-use PHPMailer\PHPMailer\PHPMailer;
-use PHPMailer\PHPMailer\Exception;
-
-require '../vendor/autoload.php'; // Adjust path if necessary
+require_once __DIR__ . '/mailer.php';
 
 header('Content-Type: application/json');
 
 if ($_SERVER["REQUEST_METHOD"] == "POST") {
-    $email = filter_var($_POST['email'], FILTER_SANITIZE_EMAIL);
+    $email = filter_var(trim($_POST['email'] ?? ''), FILTER_SANITIZE_EMAIL);
     $name = isset($_POST['name']) ? strip_tags(trim($_POST['name'])) : '';
-    $message = htmlspecialchars($_POST['message']);
+    $rawMessage = isset($_POST['message']) ? trim($_POST['message']) : '';
 
     // Basic validation
     if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
@@ -23,44 +20,37 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         exit;
     }
 
-    if (empty($message)) {
+    if (empty($rawMessage)) {
         echo json_encode(['status' => 'error', 'message' => 'Message cannot be empty']);
         exit;
     }
 
-    $mail = new PHPMailer(true);
+    $cfg = getMailerConfig();
+    $fromName = $cfg['from_name'] ?: 'CPT League Player Feedback';
+    $toEmail = trim((string) ($_ENV['FEEDBACK_TO_EMAIL'] ?? $_SERVER['FEEDBACK_TO_EMAIL'] ?? '')) ?: 'mpvignesh2107@gmail.com';
 
-    try {
-        // Server settings
-        $mail->isSMTP();
-        $mail->Host = 'smtp.gmail.com';
-        $mail->SMTPAuth = true;
-        // Use environment variables or a config file for credentials in production
-        $mail->Username = 'caiofficial03@gmail.com'; // Sender email (from instructions)
-        $mail->Password = 'fievznjmgpxksowc'; // Replace with actual app password
-        $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
-        $mail->Port = 587;
+    $safeName = htmlspecialchars($name, ENT_QUOTES, 'UTF-8');
+    $safeEmail = htmlspecialchars($email, ENT_QUOTES, 'UTF-8');
+    $safeMessage = nl2br(htmlspecialchars($rawMessage, ENT_QUOTES, 'UTF-8'));
 
-        // Recipients
-        $mail->setFrom($email, 'CPT League Player Feedback'); // Send from user's email
-        $mail->addAddress('mpvignesh2107@gmail.com');    // Send to vicky@gmail.com
+    $bodyContent = "I am {$safeName}<br><br>";
+    $bodyContent .= "Email: {$safeEmail}<br><br>";
+    $bodyContent .= "Message:<br>{$safeMessage}";
 
-        // Content
-        $mail->isHTML(true);
-        $mail->Subject = 'CPT League Player Suggestion / Problem';
+    $sent = sendSmtpEmail([
+        'to' => $toEmail,
+        'replyToEmail' => $email,
+        'replyToName' => $name,
+        'fromName' => $fromName,
+        'subject' => 'CPT League Player Suggestion / Problem',
+        'htmlBody' => $bodyContent,
+        'altBody' => "I am {$name}\n\nEmail: {$email}\n\nMessage:\n{$rawMessage}",
+        'context' => 'send_feedback',
+    ]);
 
-        $bodyContent = "I am {$name}<br><br>";
-        $bodyContent .= "Email: {$email}<br><br>";
-        $bodyContent .= "Message:<br>" . nl2br($message);
-
-        $mail->Body = $bodyContent;
-        $mail->AltBody = "I am {$name}\n\nEmail: {$email}\n\nMessage:\n{$message}";
-
-        $mail->send();
+    if ($sent) {
         echo json_encode(['status' => 'success', 'message' => 'Message sent successfully']);
-    } catch (Exception $e) {
-        // Log the error internally, don't expose sensitive info to user
-        error_log("Mailer Error: {$mail->ErrorInfo}");
+    } else {
         echo json_encode(['status' => 'error', 'message' => 'Message could not be sent. Please try again later.']);
     }
 } else {

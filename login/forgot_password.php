@@ -3,6 +3,7 @@
 // OTP-based Forgot Password page
 
 require_once '../includes/db.php';
+date_default_timezone_set('Asia/Kolkata');
 
 // Redirect if already logged in
 if (isset($_SESSION['user_id'])) {
@@ -848,29 +849,16 @@ require_once '../includes/header.php';
  */
 function sendOTPEmail($email, $name, $otp_code)
 {
-    try {
-        // Check if PHPMailer is available
-        if (file_exists('../vendor/autoload.php')) {
-            require_once '../vendor/autoload.php';
+    require_once __DIR__ . '/../includes/mailer.php';
 
-            $mail = new PHPMailer\PHPMailer\PHPMailer(true);
-            $mail->isSMTP();
-            $mail->Host = 'smtp.gmail.com';
-            $mail->SMTPAuth = true;
-            $mail->Username = 'caiofficial03@gmail.com';
-            $mail->Password = 'fievznjmgpxksowc';
-            $mail->SMTPSecure = PHPMailer\PHPMailer\PHPMailer::ENCRYPTION_STARTTLS;
-            $mail->Port = 587;
+    $safeName = htmlspecialchars((string) $name, ENT_QUOTES, 'UTF-8');
+    $safeOtp = htmlspecialchars((string) $otp_code, ENT_QUOTES, 'UTF-8');
+    $istTz = new DateTimeZone('Asia/Kolkata');
+    $nowIst = new DateTimeImmutable('now', $istTz);
+    $current_year = $nowIst->format('Y');
+    $expiry_time = $nowIst->modify('+10 minutes')->format('h:i A') . ' IST';
 
-            $mail->setFrom('noreply@cptcricket.com', 'CPT Cricket Scorecard');
-            $mail->addAddress($email, $name);
-            $mail->isHTML(true);
-            $mail->Subject = 'Password Reset OTP - CPT Cricket Scorecard';
-
-            $current_year = date('Y');
-            $expiry_time = date('h:i A', strtotime('+10 minutes'));
-
-            $mail->Body = <<<HTML
+    $htmlBody = <<<HTML
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -905,11 +893,11 @@ function sendOTPEmail($email, $name, $otp_code)
         </div>
         
         <div class="content">
-            <h2>Hello {$name},</h2>
+            <h2>Hello {$safeName},</h2>
             <p>We received a request to reset the password for your CPT Cricket Scorecard account. Use the code below to proceed:</p>
             
             <div class="otp-container">
-                <div class="otp-code">{$otp_code}</div>
+                <div class="otp-code">{$safeOtp}</div>
                 <div class="expiry-notice">Valid for 10 minutes (until {$expiry_time})</div>
             </div>
             
@@ -934,18 +922,15 @@ function sendOTPEmail($email, $name, $otp_code)
 </html>
 HTML;
 
-            $mail->AltBody = "Password Reset OTP: {$otp_code}\n\nThis OTP is valid for 10 minutes. Do not share it with anyone.\n\nIf you didn't request this, please ignore this email.";
-
-            return $mail->send();
-        } else {
-            // PHPMailer not available, return false
-            return false;
-        }
-
-    } catch (Exception $e) {
-        error_log("OTP email error: " . $e->getMessage());
-        return false;
-    }
+    return sendSmtpEmail([
+        'to' => $email,
+        'toName' => (string) $name,
+        'fromName' => 'CPT Cricket Scorecard',
+        'subject' => 'Password Reset OTP - CPT Cricket Scorecard',
+        'htmlBody' => $htmlBody,
+        'altBody' => "Password Reset OTP: {$otp_code}\n\nThis OTP is valid for 10 minutes. Do not share it with anyone.\n\nIf you didn't request this, please ignore this email.",
+        'context' => 'forgot_password_otp',
+    ]);
 }
 
 /**
@@ -953,26 +938,14 @@ HTML;
  */
 function sendPasswordResetConfirmation($email)
 {
-    try {
-        if (file_exists('../vendor/autoload.php')) {
-            require_once '../vendor/autoload.php';
+    require_once __DIR__ . '/../includes/mailer.php';
 
-            $mail = new PHPMailer\PHPMailer\PHPMailer(true);
-            $mail->isSMTP();
-            $mail->Host = 'smtp.gmail.com';
-            $mail->SMTPAuth = true;
-            $mail->Username = 'caiofficial03@gmail.com';
-            $mail->Password = 'fievznjmgpxksowc';
-            $mail->SMTPSecure = PHPMailer\PHPMailer\PHPMailer::ENCRYPTION_STARTTLS;
-            $mail->Port = 587;
+    $current_year = date('Y');
+    $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
+    $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+    $loginUrl = htmlspecialchars("{$scheme}://{$host}/CPT_LEAGUE/login/login.php", ENT_QUOTES, 'UTF-8');
 
-            $mail->setFrom('noreply@cptcricket.com', 'CPT Cricket Scorecard');
-            $mail->addAddress($email);
-            $mail->isHTML(true);
-            $mail->Subject = 'Password Reset Successful - CPT Cricket Scorecard';
-
-            $current_year = date('Y');
-            $mail->Body = <<<HTML
+    $htmlBody = <<<HTML
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -1009,7 +982,7 @@ function sendPasswordResetConfirmation($email)
             <h2>Password Reset Successful!</h2>
             <p>Your account password has been updated. You can now log in using your new credentials.</p>
             
-            <a href="http://{$_SERVER['HTTP_HOST']}/CPT_LEAGUE/login/login.php" class="btn">Login to Account</a>
+            <a href="{$loginUrl}" class="btn">Login to Account</a>
             
             <div class="info-card">
                 <h3>🔒 Security Tips</h3>
@@ -1033,18 +1006,14 @@ function sendPasswordResetConfirmation($email)
 </html>
 HTML;
 
-            $mail->AltBody = "Your password has been successfully reset. If you did not make this change, please contact support immediately.";
-
-            return $mail->send();
-        } else {
-            // PHPMailer not available
-            return false;
-        }
-
-    } catch (Exception $e) {
-        error_log("Confirmation email error: " . $e->getMessage());
-        return false;
-    }
+    return sendSmtpEmail([
+        'to' => $email,
+        'fromName' => 'CPT Cricket Scorecard',
+        'subject' => 'Password Reset Successful - CPT Cricket Scorecard',
+        'htmlBody' => $htmlBody,
+        'altBody' => "Your password has been successfully reset. If you did not make this change, please contact support immediately.",
+        'context' => 'forgot_password_confirmation',
+    ]);
 }
 
 // Handle AJAX resend OTP request

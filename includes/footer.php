@@ -31,7 +31,7 @@
                             </div>
                             <div class="contact-details">
                                 <h6>Address</h6>
-                                <p>4-50, Bazar street, Chinthala Pattadai, Nagari</p>
+                                <p>Bazar street, Chinthala Pattadai, Nagari</p>
                             </div>
                         </div>
 

@@ -45,6 +45,9 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     $phone = sanitize_input($_POST['phone']);
     $address = sanitize_input($_POST['address']);
     $onesignal_player_id = sanitize_input($_POST['onesignal_player_id'] ?? '');
+    if (empty($onesignal_player_id) && !empty($_SESSION['player_id'])) {
+        $onesignal_player_id = sanitize_input($_SESSION['player_id']);
+    }
 
     // Handle profile image upload
     $profile_image = '';
@@ -115,6 +118,8 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                     curl_setopt($ch, CURLOPT_POST, true);
                     curl_setopt($ch, CURLOPT_POSTFIELDS, $post_fields);
                     curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+                    curl_setopt($ch, CURLOPT_TIMEOUT, 20);
+                    curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
 
                     $response = curl_exec($ch);
                     error_log("Cloudinary Response: " . $response);
@@ -214,48 +219,45 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                         ");
                         $dev_stmt->execute([$new_user_id, $onesignal_player_id, $new_user_id]);
 
+                        $_SESSION['player_id'] = $onesignal_player_id;
+
                         // 🔔 Send Welcome Push Notification via centralized util
-                        $protocol = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on') ? "https" : "http";
-                        $host = $_SERVER['HTTP_HOST'];
+                        $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+                            || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+                        $protocol = $isHttps ? "https" : "http";
+                        $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
                         $base_url = "$protocol://$host/CPT_LEAGUE/";
 
-                        // Set image URL strictly to Cloudinary URL - Use full image without forced cropping
-                        if (!$cloudinary_image_url) {
-                            error_log("❌ Cloudinary upload failed - stopping notification");
-                            $image_url = null;
-                        } else {
-                            // Use f_auto, q_auto for optimization but maintain original aspect ratio
+                        $image_url = null;
+                        if ($cloudinary_image_url) {
+                            // Use f_auto, q_auto for optimization while maintaining original aspect ratio
                             $image_url = str_replace(
                                 "/upload/",
                                 "/upload/f_auto,q_auto/",
                                 $cloudinary_image_url
                             );
+                        } else {
+                            error_log("Cloudinary image URL missing during registration; sending welcome notification without big_picture");
                         }
 
-                        if (!empty($onesignal_player_id)) {
-
-                            if (!$image_url) {
-                                error_log("❌ Image URL missing - notification skipped");
-                            } else {
-
-                                $payload = [
-                                    'type' => 'welcome',
-                                    'big_picture' => $image_url,
-                                    'image' => $image_url,
-                                    'large_icon' => "https://res.cloudinary.com/" . ($_ENV['CLOUDINARY_CLOUD_NAME'] ?? "dffnuolqw") . "/image/upload/v1776484189/logo_jhar6d.jpg",
-                                    'small_icon' => 'ic_stat_notify',
-                                    'android_sound' => 'notification_sound',
-                                    'target_url' => $base_url . "login/login.php"
-                                ];
-
-                                sendOneSignalNotification(
-                                    [$onesignal_player_id],
-                                    '🎉 Player Registration Successful!',
-                                    "Welcome $name! Your player account has been created successfully.",
-                                    $payload
-                                );
-                            }
+                        $payload = [
+                            'type' => 'welcome',
+                            'large_icon' => "https://res.cloudinary.com/" . ($_ENV['CLOUDINARY_CLOUD_NAME'] ?? "dffnuolqw") . "/image/upload/v1776484189/logo_jhar6d.jpg",
+                            'small_icon' => 'ic_stat_notify',
+                            'android_sound' => 'notification_sound',
+                            'target_url' => $base_url . "login/login.php"
+                        ];
+                        if ($image_url) {
+                            $payload['big_picture'] = $image_url;
+                            $payload['image'] = $image_url;
                         }
+
+                        sendOneSignalNotification(
+                            [$onesignal_player_id],
+                            '🎉 Player Registration Successful!',
+                            "Welcome $name! Your player account has been created successfully.",
+                            $payload
+                        );
                     } catch (PDOException $e) {
                         error_log("OneSignal Register Link Error: " . $e->getMessage());
                     }

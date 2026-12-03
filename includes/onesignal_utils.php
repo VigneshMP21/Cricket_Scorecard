@@ -44,8 +44,16 @@ function ensure_absolute_url($url)
  */
 function sendOneSignalNotification($player_ids, $title, $message, $additional_data = [], $url = '')
 {
+    $player_ids = array_values(array_unique(array_filter(array_map('trim', (array) $player_ids))));
     if (empty($player_ids))
         return false;
+
+    if (ONESIGNAL_APP_ID === '' || ONESIGNAL_API_KEY === '') {
+        $err = "Missing ONESIGNAL_APP_ID or ONESIGNAL_API_KEY (.env not loaded)";
+        error_log("OneSignal Error: " . $err);
+        file_put_contents(__DIR__ . '/../onesignal_payload.log', date('[Y-m-d H:i:s] ') . "Error: " . $err . PHP_EOL, FILE_APPEND);
+        return false;
+    }
 
     $content = array("en" => $message);
     $headings = array("en" => $title);
@@ -124,6 +132,7 @@ function sendOneSignalNotification($player_ids, $title, $message, $additional_da
     curl_setopt($ch, CURLOPT_RETURNTRANSFER, TRUE);
     curl_setopt($ch, CURLOPT_POST, TRUE);
     curl_setopt($ch, CURLOPT_POSTFIELDS, $fields_json);
+    curl_setopt($ch, CURLOPT_TIMEOUT, 15);
     curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, FALSE);
 
     $response = curl_exec($ch);
