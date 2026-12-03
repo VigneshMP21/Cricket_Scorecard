@@ -11,17 +11,8 @@ session_set_cookie_params([
 session_start();
 
 // Load environment variables
-if (file_exists(__DIR__ . '/../vendor/autoload.php')) {
-    require_once __DIR__ . '/../vendor/autoload.php';
-    if (class_exists('Dotenv\Dotenv') && file_exists(__DIR__ . '/../.env')) {
-        $dotenv = Dotenv\Dotenv::createImmutable(__DIR__ . '/../');
-        try {
-            $dotenv->load();
-        } catch (Exception $e) {
-            // Silently fail if .env is missing or invalid
-        }
-    }
-}
+require_once __DIR__ . '/env_loader.php';
+loadProjectEnv(__DIR__ . '/..');
 
 // Database connection
 $host = $_ENV['DB_HOST'] ?? "sql103.infinityfree.com"; 

@@ -3,6 +3,7 @@ use PHPMailer\PHPMailer\PHPMailer;
 use PHPMailer\PHPMailer\Exception;
 
 require_once __DIR__ . '/../vendor/autoload.php';
+require_once __DIR__ . '/env_loader.php';
 
 /**
  * Load environment variables from project .env if not already loaded.
@@ -12,45 +13,7 @@ function loadMailerEnv(): void {
         return;
     }
 
-    $rootDir = dirname(__DIR__);
-    $envPath = $rootDir . '/.env';
-    if (!file_exists($envPath)) {
-        return;
-    }
-
-    if (class_exists('Dotenv\Dotenv')) {
-        try {
-            $dotenv = Dotenv\Dotenv::createImmutable($rootDir);
-            $dotenv->load();
-            return;
-        } catch (\Throwable $e) {
-            error_log('Dotenv load warning in mailer: ' . $e->getMessage());
-        }
-    }
-
-    // Fallback for unquoted whitespace in .env values (e.g. spaced Gmail App Password)
-    $lines = @file($envPath, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
-    if (!$lines) {
-        return;
-    }
-    foreach ($lines as $line) {
-        $trimmed = trim($line);
-        if ($trimmed === '' || str_starts_with($trimmed, '#') || !str_contains($trimmed, '=')) {
-            continue;
-        }
-        [$key, $value] = explode('=', $trimmed, 2);
-        $key = trim($key);
-        $value = trim($value);
-        if (
-            (str_starts_with($value, '"') && str_ends_with($value, '"')) ||
-            (str_starts_with($value, "'") && str_ends_with($value, "'"))
-        ) {
-            $value = substr($value, 1, -1);
-        }
-        if ($key !== '' && !isset($_ENV[$key])) {
-            $_ENV[$key] = $value;
-        }
-    }
+    loadProjectEnv(dirname(__DIR__));
 }
 
 /**

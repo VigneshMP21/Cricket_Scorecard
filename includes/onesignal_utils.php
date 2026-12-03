@@ -124,7 +124,7 @@ function sendOneSignalNotification($player_ids, $title, $message, $additional_da
     file_put_contents(__DIR__ . '/../onesignal_payload.log', date('[Y-m-d H:i:s] ') . $fields_json . PHP_EOL, FILE_APPEND);
 
     $ch = curl_init();
-    curl_setopt($ch, CURLOPT_URL, "https://onesignal.com/api/v1/notifications");
+    curl_setopt($ch, CURLOPT_URL, "https://api.onesignal.com/notifications");
     curl_setopt($ch, CURLOPT_HTTPHEADER, array(
         'Content-Type: application/json; charset=utf-8',
         'Authorization: Key ' . ONESIGNAL_API_KEY
@@ -133,18 +133,21 @@ function sendOneSignalNotification($player_ids, $title, $message, $additional_da
     curl_setopt($ch, CURLOPT_POST, TRUE);
     curl_setopt($ch, CURLOPT_POSTFIELDS, $fields_json);
     curl_setopt($ch, CURLOPT_TIMEOUT, 15);
+    curl_setopt($ch, CURLOPT_FOLLOWLOCATION, TRUE);
     curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, FALSE);
 
     $response = curl_exec($ch);
+    $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
     $error = curl_error($ch);
     curl_close($ch);
 
     if ($error) {
         error_log("OneSignal Error: " . $error);
     }
-    
+
     // DEBUG: Log the response
-    file_put_contents(__DIR__ . '/../onesignal_payload.log', date('[Y-m-d H:i:s] ') . "Response: " . $response . PHP_EOL, FILE_APPEND);
+    $logSuffix = $error ? " | cURL Error: {$error}" : "";
+    file_put_contents(__DIR__ . '/../onesignal_payload.log', date('[Y-m-d H:i:s] ') . "HTTP {$httpCode} Response: " . $response . $logSuffix . PHP_EOL, FILE_APPEND);
 
     return $response;
 }

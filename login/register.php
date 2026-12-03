@@ -252,15 +252,45 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                             $payload['image'] = $image_url;
                         }
 
-                        sendOneSignalNotification(
+                        $osResponse = sendOneSignalNotification(
                             [$onesignal_player_id],
                             '🎉 Player Registration Successful!',
                             "Welcome $name! Your player account has been created successfully.",
                             $payload
                         );
+                        @file_put_contents(
+                            __DIR__ . '/../storage/live_commentary/register_push.log',
+                            sprintf(
+                                "[%s] uid=%s pid=%s cloud=%s os_resp=%s\n",
+                                date('Y-m-d H:i:s'),
+                                $new_user_id,
+                                $onesignal_player_id,
+                                $image_url ? 'ok' : 'missing',
+                                is_string($osResponse) ? $osResponse : var_export($osResponse, true)
+                            ),
+                            FILE_APPEND
+                        );
                     } catch (PDOException $e) {
                         error_log("OneSignal Register Link Error: " . $e->getMessage());
+                        @file_put_contents(
+                            __DIR__ . '/../storage/live_commentary/register_push.log',
+                            sprintf("[%s] uid=%s pdo_err=%s\n", date('Y-m-d H:i:s'), $new_user_id, $e->getMessage()),
+                            FILE_APPEND
+                        );
                     }
+                } else {
+                    @file_put_contents(
+                        __DIR__ . '/../storage/live_commentary/register_push.log',
+                        sprintf(
+                            "[%s] uid=%s SKIPPED empty onesignal_player_id (post=%s session=%s) cloud=%s\n",
+                            date('Y-m-d H:i:s'),
+                            $new_user_id,
+                            !empty($_POST['onesignal_player_id']) ? 'yes' : 'no',
+                            !empty($_SESSION['player_id']) ? 'yes' : 'no',
+                            $cloudinary_image_url ? 'ok' : 'missing'
+                        ),
+                        FILE_APPEND
+                    );
                 }
 
                 $name = $email = $password = $confirm_password = $phone = $address = '';
