@@ -888,6 +888,18 @@
 
         // ─── 6. Unified Form Validation & Submit State ────────────────────────────
         form.addEventListener('submit', (e) => {
+            const yearInput = document.getElementById('tournamentYear');
+            if (yearInput) {
+                const rawYear = yearInput.value.trim();
+                yearInput.value = rawYear;
+                const yearNum = /^\d{4}$/.test(rawYear) ? parseInt(rawYear, 10) : NaN;
+                if (Number.isNaN(yearNum) || yearNum < 1900 || yearNum > 2100) {
+                    yearInput.setCustomValidity('Please enter a valid 4-digit year (1900–2100).');
+                } else {
+                    yearInput.setCustomValidity('');
+                }
+            }
+
             const oversInput = document.getElementById('oversInput');
             if (oversInput) {
                 const match = oversInput.value.trim().match(/^(\d+)\s*(?:overs?)?$/i);
@@ -955,7 +967,7 @@
         });
 
         form.addEventListener('input', (e) => {
-            if (e.target.matches('.organizer-mobile-input, #oversInput, #prizeCount')) {
+            if (e.target.matches('#tournamentYear, .organizer-mobile-input, #oversInput, #prizeCount')) {
                 e.target.classList.remove('is-invalid');
                 e.target.setCustomValidity('');
             }

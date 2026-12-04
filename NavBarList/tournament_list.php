@@ -22,8 +22,9 @@ try {
         $tournaments[$row['id']] = $row;
     }
 
-    // Calculate status and progress based on dates
+    // Calculate status, progress, and distinct existing tournament years
     $current_date = date('Y-m-d');
+    $available_years_map = [];
     foreach ($tournaments as &$tournament) {
         $start_date = $tournament['start_date'];
         $end_date = $tournament['end_date'];
@@ -35,8 +36,36 @@ try {
         } else {
             $tournament['calculated_status'] = 'completed';
         }
+
+        $effective_year = 0;
+        if (!empty($tournament['tournament_year'])) {
+            $effective_year = (int) $tournament['tournament_year'];
+        } elseif (!empty($start_date)) {
+            $parsed_ts = strtotime($start_date);
+            if ($parsed_ts !== false) {
+                $effective_year = (int) date('Y', $parsed_ts);
+            }
+        }
+        $tournament['effective_year'] = $effective_year;
+        if ($effective_year > 0) {
+            $available_years_map[$effective_year] = true;
+        }
     }
     unset($tournament);
+
+    $available_years = array_keys($available_years_map);
+    rsort($available_years, SORT_NUMERIC);
+
+    $requested_year = isset($_GET['year']) && ctype_digit((string) $_GET['year']) ? (int) $_GET['year'] : 0;
+    $selected_year = ($requested_year > 0 && isset($available_years_map[$requested_year])) ? $requested_year : 0;
+
+    $initial_visible_tournaments = $selected_year > 0
+        ? array_filter($tournaments, static function ($t) use ($selected_year) {
+            return (int) ($t['effective_year'] ?? 0) === $selected_year;
+        })
+        : $tournaments;
+    $initial_tournament_count = count($initial_visible_tournaments);
+    $initial_match_count = array_sum(array_column($initial_visible_tournaments, 'match_count'));
 } catch (PDOException $e) {
     // Handle error
     error_log("Database error in tournament list: " . $e->getMessage());
@@ -55,30 +84,40 @@ $page_title = "Tournament List";
 require_once '../includes/header.php';
 ?>
 
-<div class="container-fluid py-4"
+<div class="container-fluid py-4 tournament-list-page"
     style="background: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 50%, #cbd5e1 100%); min-height: calc(100vh - 76px);">
-    <div class="d-flex justify-content-between align-items-center mb-5">
-        <div>
-            <h2 class="text-dark fw-bold m-0"><i class="fas fa-trophy me-2 text-primary"></i>Tournaments</h2>
+    <div id="tournamentHeaderBar" class="tournament-header-bar d-flex justify-content-between align-items-center mb-4 mb-md-5">
+        <div class="tournament-header-title-wrap">
+            <h2 class="tournament-page-title text-dark fw-bold m-0"><i class="fas fa-trophy me-2 text-primary"></i>Tournaments</h2>
             <div class="d-none d-md-block mt-2">
                 <span class="badge bg-white text-dark shadow-sm rounded-pill fw-normal me-2 px-3 py-2">
-                    <i class="fas fa-list me-1 text-primary"></i> <?= count($tournaments) ?> Total
+                    <i class="fas fa-list me-1 text-primary"></i> <span id="visibleTournamentCount"><?= $initial_tournament_count ?></span> Total
                 </span>
                 <span class="badge bg-white text-dark shadow-sm rounded-pill fw-normal me-2 px-3 py-2">
                     <i class="fas fa-users me-1 text-success"></i> <?= $total_teams ?> Teams
                 </span>
                 <span class="badge bg-white text-dark shadow-sm rounded-pill fw-normal px-3 py-2">
                     <i
-                        class="fas fa-baseball-ball me-1 text-danger"></i><?= array_sum(array_column($tournaments, 'match_count')) ?>
+                        class="fas fa-baseball-ball me-1 text-danger"></i><span id="visibleMatchCount"><?= $initial_match_count ?></span>
                     Matches
                 </span>
             </div>
         </div>
-        <?php if (isset($_SESSION['role']) && $_SESSION['role'] == 'admin'): ?>
-            <a href="../admin/create_tournament.php" class="btn btn-primary rounded-pill px-4 shadow-sm fw-bold">
-                <i class="fas fa-plus me-1"></i>New Tournament
-            </a>
-        <?php endif; ?>
+        <div class="tournament-header-actions d-flex align-items-center flex-nowrap flex-shrink-0">
+            <select id="tournamentYearFilter"
+                class="form-select tournament-year-select rounded-pill shadow-sm fw-semibold"
+                aria-label="Filter tournaments by year">
+                <option value=""<?= $selected_year === 0 ? ' selected' : '' ?>>All Years</option>
+                <?php foreach ($available_years as $yr): ?>
+                    <option value="<?= (int) $yr ?>"<?= $selected_year === (int) $yr ? ' selected' : '' ?>><?= (int) $yr ?></option>
+                <?php endforeach; ?>
+            </select>
+            <?php if (isset($_SESSION['role']) && $_SESSION['role'] == 'admin'): ?>
+                <a href="../admin/create_tournament.php" class="btn btn-primary rounded-pill shadow-sm fw-bold tournament-create-btn">
+                    <i class="fas fa-plus me-1"></i>New Tournament
+                </a>
+            <?php endif; ?>
+        </div>
     </div>
 
     <?php if (isset($_GET['success']) && in_array($_GET['success'], ['1', '2'], true)): ?>
@@ -118,9 +157,11 @@ require_once '../includes/header.php';
             </div>
         </div>
     <?php else: ?>
-        <div class="row g-4">
+        <div id="tournamentCardsGrid" class="row g-4">
             <?php foreach ($tournaments as $tournament): ?>
-                <div class="col-xl-3 col-lg-4 col-md-6">
+                <div class="col-xl-3 col-lg-4 col-md-6 tournament-card-col<?= ($selected_year > 0 && (int) ($tournament['effective_year'] ?? 0) !== $selected_year) ? ' d-none' : '' ?>"
+                    data-year="<?= (int) ($tournament['effective_year'] ?? 0) ?>"
+                    data-match-count="<?= (int) $tournament['match_count'] ?>">
                     <div class="card tournament-card border-0 shadow-sm h-100 overflow-hidden">
                         <div class="card-img-top position-relative tournament-banner-wrapper">
                             <?php
@@ -360,11 +401,148 @@ require_once '../includes/header.php';
         background-color: #fffbeb;
     }
 
+    /* Tournament Header & Year Filter */
+    .tournament-header-bar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: nowrap;
+        gap: 0.75rem;
+    }
+
+    .tournament-header-title-wrap {
+        min-inline-size: 0;
+        flex: 1 1 auto;
+    }
+
+    .tournament-page-title {
+        white-space: nowrap;
+        line-height: 1.25;
+    }
+
+    .tournament-header-actions {
+        display: flex;
+        align-items: center;
+        flex-wrap: nowrap;
+        gap: 0.625rem;
+        flex-shrink: 0;
+    }
+
+    .tournament-header-actions .tournament-year-select {
+        width: auto;
+        min-inline-size: 112px;
+        padding: 0.56rem 2.1rem 0.56rem 1rem;
+        border: 1px solid #cbd5e1;
+        background-color: #ffffff;
+        color: #1e293b;
+        font-size: 0.9rem;
+        line-height: 1.4;
+        cursor: pointer;
+        background-position: right 0.75rem center;
+        transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .tournament-header-actions .tournament-year-select:focus {
+        border-color: #2563eb;
+        box-shadow: 0 0 0 0.2rem rgba(37, 99, 235, 0.2);
+    }
+
+    .tournament-header-actions .tournament-create-btn {
+        white-space: nowrap;
+        flex-shrink: 0;
+        padding: 0.62rem 1.35rem;
+        line-height: 1.4;
+    }
+
     /* Responsive */
     @media (max-width: 576px) {
         .container-fluid {
             padding-left: 15px;
             padding-right: 15px;
+        }
+    }
+
+    @media (max-width: 480px) {
+        .tournament-list-page {
+            padding-left: 12px !important;
+            padding-right: 12px !important;
+        }
+
+        .tournament-header-bar {
+            gap: 0.4rem;
+        }
+
+        .tournament-page-title {
+            font-size: 1.05rem;
+        }
+
+        .tournament-page-title i {
+            margin-right: 0.3rem !important;
+        }
+
+        .tournament-header-actions {
+            gap: 0.375rem;
+        }
+
+        .tournament-header-actions .tournament-year-select {
+            min-inline-size: 82px;
+            padding: 0.34rem 1.55rem 0.34rem 0.65rem;
+            font-size: 0.76rem;
+            line-height: 1.35;
+            background-size: 11px 9px;
+            background-position: right 0.5rem center;
+        }
+
+        .tournament-header-actions .tournament-create-btn {
+            padding: 0.36rem 0.72rem;
+            font-size: 0.75rem;
+            line-height: 1.35;
+        }
+
+        .tournament-header-actions .tournament-create-btn i {
+            margin-right: 0.25rem !important;
+        }
+    }
+
+    @media (max-width: 400px) {
+        .tournament-list-page {
+            padding-left: 10px !important;
+            padding-right: 10px !important;
+        }
+
+        .tournament-header-bar {
+            gap: 0.3rem;
+        }
+
+        .tournament-page-title {
+            font-size: 0.9rem;
+        }
+
+        .tournament-page-title i {
+            margin-right: 0.22rem !important;
+        }
+
+        .tournament-header-actions {
+            gap: 0.28rem;
+        }
+
+        .tournament-header-actions .tournament-year-select {
+            min-inline-size: 72px;
+            padding: 0.28rem 1.3rem 0.28rem 0.5rem;
+            font-size: 0.68rem;
+            line-height: 1.35;
+            background-size: 10px 8px;
+            background-position: right 0.42rem center;
+        }
+
+        .tournament-header-actions .tournament-create-btn {
+            padding: 0.3rem 0.54rem;
+            font-size: 0.66rem;
+            line-height: 1.35;
+        }
+
+        .tournament-header-actions .tournament-create-btn i {
+            margin-right: 0.2rem !important;
         }
     }
 </style>
@@ -403,6 +581,53 @@ require_once '../includes/header.php';
             form.submit();
         }
     }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        const yearFilter = document.getElementById('tournamentYearFilter');
+        if (!yearFilter) {
+            return;
+        }
+
+        const applyYearFilter = function (selectedYear, syncUrl) {
+            const normalizedYear = String(selectedYear || '').trim();
+            const cards = document.querySelectorAll('.tournament-card-col');
+            let visibleCount = 0;
+            let visibleMatches = 0;
+
+            cards.forEach(function (card) {
+                const matchesYear = !normalizedYear || card.dataset.year === normalizedYear;
+                card.classList.toggle('d-none', !matchesYear);
+                if (matchesYear) {
+                    visibleCount++;
+                    visibleMatches += parseInt(card.dataset.matchCount || '0', 10) || 0;
+                }
+            });
+
+            const countEl = document.getElementById('visibleTournamentCount');
+            if (countEl) {
+                countEl.textContent = String(visibleCount);
+            }
+
+            const matchCountEl = document.getElementById('visibleMatchCount');
+            if (matchCountEl) {
+                matchCountEl.textContent = String(visibleMatches);
+            }
+
+            if (syncUrl && window.history && typeof window.history.replaceState === 'function') {
+                const url = new URL(window.location.href);
+                if (normalizedYear) {
+                    url.searchParams.set('year', normalizedYear);
+                } else {
+                    url.searchParams.delete('year');
+                }
+                window.history.replaceState({}, '', url.toString());
+            }
+        };
+
+        yearFilter.addEventListener('change', function () {
+            applyYearFilter(yearFilter.value, true);
+        });
+    });
 </script>
 
 <?php require_once '../includes/footer.php'; ?>

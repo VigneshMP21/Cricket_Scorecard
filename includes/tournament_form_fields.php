@@ -568,8 +568,9 @@ $bannerPreviewSrc = $form['banner_preview'] ?? '';
             <span class="input-group-text rounded-start-4">
                 <i class="fas fa-calendar"></i>
             </span>
-            <input type="number" class="form-control" id="tournamentYear" name="tournament_year"
-                min="1900" max="2100" step="1" inputmode="numeric"
+            <input type="text" class="form-control" id="tournamentYear" name="tournament_year"
+                inputmode="numeric" maxlength="4" pattern="19\d{2}|20\d{2}|2100"
+                autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="next"
                 value="<?= htmlspecialchars((string) $form['tournament_year']) ?>" required
                 placeholder="<?= date('Y') ?>">
         </div>
