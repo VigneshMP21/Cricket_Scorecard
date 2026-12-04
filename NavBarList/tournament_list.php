@@ -1,14 +1,18 @@
 <?php
 require_once '../includes/db.php';
+require_once '../includes/tournament_helpers.php';
 // Public access - no login required
+
+ensureTournamentSchema($pdo);
 
 // Fetch tournaments with enhanced data
 $tournaments = [];
 try {
     $stmt = $pdo->query("
-        SELECT t.id, t.tournament_name, t.tournament_code, t.description, t.start_date, t.end_date, 
+        SELECT t.id, t.tournament_name, t.tournament_code, t.tournament_year, t.description, t.start_date, t.end_date, 
                t.venue, t.overs, t.format, t.ground_type, t.prize_amount, t.entry_fee, 
-               t.tournament_logo, t.tournament_banner, t.max_teams, t.status, t.created_by, t.created_at, t.updated_at,
+               t.tournament_logo, t.tournament_logo_public_id, t.tournament_banner, t.tournament_banner_public_id,
+               t.max_teams, t.status, t.created_by, t.created_at, t.updated_at,
                (SELECT COUNT(*) FROM teams tm WHERE tm.tournament_id = t.id AND tm.status = 'active') as team_count,
                (SELECT COUNT(*) FROM matches m WHERE m.tournament_id = t.id) as match_count
         FROM tournaments t
@@ -77,10 +81,10 @@ require_once '../includes/header.php';
         <?php endif; ?>
     </div>
 
-    <?php if (isset($_GET['success']) && $_GET['success'] == '1'): ?>
+    <?php if (isset($_GET['success']) && in_array($_GET['success'], ['1', '2'], true)): ?>
         <div id="successMsg" class="alert alert-success alert-dismissible fade show rounded-4 shadow-sm border-0 mb-4" role="alert">
             <i class="fas fa-check-circle me-2"></i>
-            Tournament created successfully!
+            <?= $_GET['success'] === '2' ? 'Tournament updated successfully!' : 'Tournament created successfully!' ?>
             <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
         </div>
         <script>
@@ -119,10 +123,14 @@ require_once '../includes/header.php';
                 <div class="col-xl-3 col-lg-4 col-md-6">
                     <div class="card tournament-card border-0 shadow-sm h-100 overflow-hidden">
                         <div class="card-img-top position-relative tournament-banner-wrapper">
+                            <?php
+                            $cardBannerSrc = resolveTournamentMediaUrl($tournament['tournament_banner'] ?? null, $tournament['tournament_banner_public_id'] ?? null);
+                            $cardLogoSrc = resolveTournamentMediaUrl($tournament['tournament_logo'] ?? null, $tournament['tournament_logo_public_id'] ?? null);
+                            ?>
                             <!-- Banner Background -->
-                            <?php if ($tournament['tournament_banner']): ?>
+                            <?php if ($cardBannerSrc): ?>
                                 <div class="tournament-banner-bg"
-                                    style="background-image: url('../<?= htmlspecialchars($tournament['tournament_banner']) ?>');">
+                                    style="background-image: url('<?= htmlspecialchars($cardBannerSrc, ENT_QUOTES) ?>');">
                                 </div>
                             <?php else: ?>
                                 <div class="tournament-banner-bg bg-primary-gradient"></div>
@@ -145,8 +153,8 @@ require_once '../includes/header.php';
                         <!-- Circular Logo Overlay: Moved outside wrapper to prevent clipping -->
                         <div class="tournament-logo-overlay-wrapper">
                             <div class="tournament-logo-overlay">
-                                <?php if ($tournament['tournament_logo']): ?>
-                                    <img src="../<?= htmlspecialchars($tournament['tournament_logo']) ?>" alt="Logo"
+                                <?php if ($cardLogoSrc): ?>
+                                    <img src="<?= htmlspecialchars($cardLogoSrc) ?>" alt="Logo"
                                         class="img-fluid rounded-circle shadow-lg border border-4 border-white">
                                 <?php else: ?>
                                     <div class="bg-white rounded-circle shadow-lg d-flex align-items-center justify-content-center border border-4 border-white"
@@ -164,6 +172,9 @@ require_once '../includes/header.php';
                             </h5>
                             <p class="text-center text-muted small mb-3">
                                 <?= htmlspecialchars($tournament['venue']) ?>
+                                <?php if (!empty($tournament['tournament_year'])): ?>
+                                    <span class="ms-1 badge bg-light text-secondary border"><?= (int) $tournament['tournament_year'] ?></span>
+                                <?php endif; ?>
                             </p>
 
                             <div class="row g-2 mb-4 bg-light rounded-3 p-2 mx-0">
@@ -226,7 +237,7 @@ require_once '../includes/header.php';
                                         </div>
                                         <div class="col-6">
                                             <button class="btn btn-sm btn-outline-danger w-100 rounded-pill fw-bold"
-                                                onclick="deleteTournament(<?= $tournament['id'] ?>, '<?= htmlspecialchars($tournament['tournament_name']) ?>')">
+                                                onclick="deleteTournament(<?= $tournament['id'] ?>, <?= htmlspecialchars(json_encode($tournament['tournament_name']), ENT_QUOTES, 'UTF-8') ?>)">
                                                 <i class="fas fa-trash me-1"></i> Delete
                                             </button>
                                         </div>

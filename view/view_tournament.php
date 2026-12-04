@@ -1,6 +1,9 @@
 <?php
 require_once '../includes/db.php';
+require_once '../includes/tournament_helpers.php';
 // Public access - no login required
+
+ensureTournamentSchema($pdo);
 
 // Get tournament ID from query parameter
 $tournament_id = isset($_GET['id']) ? (int) $_GET['id'] : 0;
@@ -21,6 +24,12 @@ try {
         header("Location: ../NavBarList/tournament_list.php");
         exit();
     }
+
+    $legacyPrize = isset($tournament['prize_amount']) && $tournament['prize_amount'] !== null
+        ? (float) $tournament['prize_amount']
+        : null;
+    $prizes = getTournamentPrizes($pdo, $tournament_id, $legacyPrize);
+    $organizers = getTournamentOrganizers($pdo, $tournament_id);
 } catch (PDOException $e) {
     error_log("Database error: " . $e->getMessage());
     header("Location: ../NavBarList/tournament_list.php");
@@ -349,9 +358,13 @@ require_once '../includes/header.php';
 
 
 <div class="tournament-details-page">
+    <?php
+    $heroBannerSrc = resolveTournamentMediaUrl($tournament['tournament_banner'] ?? null, $tournament['tournament_banner_public_id'] ?? null);
+    $heroLogoSrc = resolveTournamentMediaUrl($tournament['tournament_logo'] ?? null, $tournament['tournament_logo_public_id'] ?? null);
+    ?>
     <!-- Hero Section -->
-    <div class="tournament-hero <?= $tournament['tournament_banner'] ? 'has-banner' : '' ?>" 
-         style="<?= $tournament['tournament_banner'] ? 'background: url(../' . htmlspecialchars($tournament['tournament_banner']) . ') center/cover no-repeat;' : '' ?>">
+    <div class="tournament-hero <?= $heroBannerSrc ? 'has-banner' : '' ?>" 
+         style="<?= $heroBannerSrc ? 'background: url(' . htmlspecialchars($heroBannerSrc, ENT_QUOTES) . ') center/cover no-repeat;' : '' ?>">
         <div class="container py-3">
             <!-- Back Button: Aligned to Top Left for both Mobile & Desktop -->
             <div class="mb-4 text-start">
@@ -363,10 +376,10 @@ require_once '../includes/header.php';
             <div class="row align-items-center g-4">
                 <!-- Logo Column: Appears First on Mobile -->
                 <div class="col-lg-4 order-0 order-lg-1 text-center">
-                    <?php if ($tournament['tournament_logo']): ?>
+                    <?php if ($heroLogoSrc): ?>
                         <div class="tournament-logo-wrapper"
                             style="width: 180px; height: 180px; background: rgba(255,255,255,0.2); backdrop-filter: blur(8px); padding: 10px; border-radius: 20px; border: 1px solid rgba(255,255,255,0.3); margin: 0 auto;">
-                            <img src="../<?= htmlspecialchars($tournament['tournament_logo']) ?>" alt="Logo"
+                            <img src="<?= htmlspecialchars($heroLogoSrc) ?>" alt="Logo"
                                 class="img-fluid rounded-3 h-100 w-100 object-fit-cover shadow">
                         </div>
                     <?php else: ?>
@@ -457,8 +470,12 @@ require_once '../includes/header.php';
                     <h3 class="td-section-title"><i class="fas fa-info-circle"></i>Tournament Overview</h3>
                     <div class="overview-grid">
                         <div class="overview-item">
+                            <div class="overview-label">Year</div>
+                            <div class="overview-value"><?= htmlspecialchars((string) ($tournament['tournament_year'] ?: date('Y', strtotime($tournament['start_date'])))) ?></div>
+                        </div>
+                        <div class="overview-item">
                             <div class="overview-label">Overs</div>
-                            <div class="overview-value"><?= $tournament['overs'] ?> Overs</div>
+                            <div class="overview-value"><?= htmlspecialchars((string) $tournament['overs']) ?> Overs</div>
                         </div>
                         <div class="overview-item">
                             <div class="overview-label">Pitch Type</div>
@@ -485,6 +502,42 @@ require_once '../includes/header.php';
                         </div>
                     </div>
                 <?php endif; ?>
+
+                <!-- Organizer Details Section -->
+                <?php if (!empty($organizers)): ?>
+                    <div class="td-card">
+                        <h3 class="td-section-title"><i class="fas fa-user-tie"></i>Tournament Organizers</h3>
+                        <div class="row g-3">
+                            <?php foreach ($organizers as $org):
+                                $orgImg = resolveTournamentMediaUrl(
+                                    $org['profile_image'] ?? null,
+                                    $org['profile_image_public_id'] ?? null,
+                                    $org['profile_image_url'] ?? null
+                                );
+                            ?>
+                                <div class="col-sm-6">
+                                    <div class="d-flex align-items-center gap-3 p-3 rounded-3 border bg-light">
+                                        <?php if ($orgImg): ?>
+                                            <img src="<?= htmlspecialchars($orgImg) ?>" alt="<?= htmlspecialchars($org['organizer_name']) ?>"
+                                                style="width: 56px; height: 56px; border-radius: 50%; object-fit: cover; border: 2px solid #e2e8f0; flex-shrink: 0;">
+                                        <?php else: ?>
+                                            <div class="d-inline-flex align-items-center justify-content-center rounded-circle bg-primary-subtle text-primary fw-bold"
+                                                style="width: 56px; height: 56px; flex-shrink: 0;">
+                                                <i class="fas fa-user"></i>
+                                            </div>
+                                        <?php endif; ?>
+                                        <div class="min-w-0">
+                                            <div class="fw-bold text-dark text-truncate"><?= htmlspecialchars($org['organizer_name']) ?></div>
+                                            <a href="tel:<?= htmlspecialchars($org['mobile_number']) ?>" class="small text-decoration-none text-muted">
+                                                <i class="fas fa-phone-alt me-1 text-primary"></i><?= htmlspecialchars($org['mobile_number']) ?>
+                                            </a>
+                                        </div>
+                                    </div>
+                                </div>
+                            <?php endforeach; ?>
+                        </div>
+                    </div>
+                <?php endif; ?>
             </div>
 
             <!-- Right Column: Sidebar -->
@@ -494,8 +547,18 @@ require_once '../includes/header.php';
                     <div class="mb-4">
                         <div class="info-label">Prize Pool</div>
                         <div class="info-value"><i
-                                class="fas fa-award me-2"></i><?= $tournament['prize_amount'] ? '₹' . number_format($tournament['prize_amount']) : 'TBD' ?>
+                                class="fas fa-award me-2"></i><?= $tournament['prize_amount'] ? '₹' . number_format((float) $tournament['prize_amount']) : 'TBD' ?>
                         </div>
+                        <?php if (!empty($prizes)): ?>
+                            <div class="mt-3 pt-2 border-top border-white border-opacity-25 d-flex flex-column gap-1">
+                                <?php foreach ($prizes as $pRow): ?>
+                                    <div class="d-flex justify-content-between small">
+                                        <span class="opacity-90"><?= ordinalLabel((int) $pRow['prize_position']) ?> Prize</span>
+                                        <span class="fw-bold">₹<?= number_format((float) $pRow['prize_amount']) ?></span>
+                                    </div>
+                                <?php endforeach; ?>
+                            </div>
+                        <?php endif; ?>
                     </div>
                     <div class="pt-3 border-top border-white border-opacity-25">
                         <div class="info-label">Entry Fee</div>
@@ -514,7 +577,7 @@ require_once '../includes/header.php';
                                 <i class="fas fa-edit me-2"></i>Edit Tournament
                             </button>
                             <button class="btn btn-admin btn-admin-delete"
-                                onclick="deleteTournament(<?= $tournament['id'] ?>, '<?= htmlspecialchars($tournament['tournament_name']) ?>')">
+                                onclick="deleteTournament(<?= $tournament['id'] ?>, <?= htmlspecialchars(json_encode($tournament['tournament_name']), ENT_QUOTES, 'UTF-8') ?>)">
                                 <i class="fas fa-trash-alt me-2"></i>Delete Season
                             </button>
                         </div>
@@ -552,7 +615,16 @@ require_once '../includes/header.php';
 
     function deleteTournament(id, name) {
         if (confirm('⚠️ Are you sure you want to delete the tournament "' + name + '"?\n\nThis action cannot be undone and will remove all related data.')) {
-            window.location.href = '../admin/delete_tournament.php?id=' + id;
+            const form = document.createElement('form');
+            form.method = 'POST';
+            form.action = '../admin/delete_tournament.php';
+            const idInput = document.createElement('input');
+            idInput.type = 'hidden';
+            idInput.name = 'tournament_id';
+            idInput.value = id;
+            form.appendChild(idInput);
+            document.body.appendChild(form);
+            form.submit();
         }
     }
 </script>

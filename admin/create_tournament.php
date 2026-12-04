@@ -2,58 +2,16 @@
 require_once '../includes/db.php';
 require_once '../includes/onesignal_utils.php';
 require_once '../includes/html2image_utils.php';
-
+require_once '../includes/tournament_helpers.php';
 
 require_login();
 
-use Cloudinary\Configuration\Configuration;
-use Cloudinary\Api\Upload\UploadApi;
-
-// Configure Cloudinary
-Configuration::instance([
-    'cloud' => [
-        'cloud_name' => $_ENV['CLOUDINARY_CLOUD_NAME'] ?? "",
-        'api_key'    => $_ENV['CLOUDINARY_API_KEY'] ?? "",
-        'api_secret' => $_ENV['CLOUDINARY_API_SECRET'] ?? "",
-    ],
-    'url' => [
-        'secure' => true
-    ]
-]);
-
-// ─── OneSignal Credentials ───────────────────────────────────────────────────
-$ONESIGNAL_APP_ID = $_ENV['ONESIGNAL_APP_ID'] ?? '';
-$ONESIGNAL_API_KEY = $_ENV['ONESIGNAL_API_KEY'] ?? '';
-// ─────────────────────────────────────────────────────────────────────────────
-
-function uploadToCloudinary($filePath) {
-    if (!$filePath || !file_exists($filePath)) {
-        error_log("❌ Invalid file path for Cloudinary: " . $filePath);
-        return null;
-    }
-
-    try {
-        $uploadApi = new UploadApi();
-        $result = $uploadApi->upload($filePath, [
-            'folder' => 'tournaments',
-            'upload_preset' => $_ENV['CLOUDINARY_UPLOAD_PRESET'] ?? ""
-        ]);
-
-        if (!empty($result['secure_url'])) {
-            error_log("✅ Cloudinary SDK SUCCESS: " . $result['secure_url']);
-            return [
-                'url' => $result['secure_url'],
-                'public_id' => $result['public_id']
-            ];
-        } else {
-            error_log("❌ Cloudinary SDK Upload Failed: No secure_url in response");
-            return null;
-        }
-    } catch (Exception $e) {
-        error_log("❌ Cloudinary SDK Exception: " . $e->getMessage());
-        return null;
-    }
+if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'admin') {
+    header("Location: ../index.php");
+    exit();
 }
+
+ensureTournamentSchema($pdo);
 
 function generateTournamentAnnouncementBanner(array $data): ?string
 {
@@ -148,20 +106,108 @@ function generateTournamentAnnouncementBanner(array $data): ?string
     return upload_generated_image_to_cloudinary($image_url, 'tournament_notifications');
 }
 
-if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'admin') {
-    header("Location: ../index.php");
-    exit();
-}
+// Default form state
+$form = [
+    'tournament_name' => '',
+    'tournament_year' => date('Y'),
+    'venue' => '',
+    'start_date' => '',
+    'end_date' => '',
+    'format' => '',
+    'overs' => 20,
+    'ground_type' => 'Grass',
+    'prize_count' => 0,
+    'prize_amounts' => [],
+    'entry_fee' => '',
+    'max_teams' => 8,
+    'description' => DEFAULT_TOURNAMENT_DESCRIPTION,
+    'add_organizer_details' => false,
+    'organizers' => [],
+    'logo_preview' => '',
+    'banner_preview' => '',
+];
 
 // Handle form submission
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    // Preserve typed values if validation fails
+    $postedOrgNames = is_array($_POST['organizer_names'] ?? null) ? $_POST['organizer_names'] : [];
+    $postedOrgMobiles = is_array($_POST['organizer_mobiles'] ?? null) ? $_POST['organizer_mobiles'] : [];
+    $postedOrgs = [];
+    foreach ($postedOrgNames as $idx => $oName) {
+        $postedOrgs[] = [
+            'id' => 0,
+            'organizer_name' => trim((string) $oName),
+            'mobile_number' => trim((string) ($postedOrgMobiles[$idx] ?? '')),
+            'profile_image' => '',
+            'profile_image_url' => '',
+        ];
+    }
+
+    $form = array_merge($form, [
+        'tournament_name' => trim((string) ($_POST['tournament_name'] ?? '')),
+        'tournament_year' => trim((string) ($_POST['tournament_year'] ?? date('Y'))),
+        'venue' => trim((string) ($_POST['venue'] ?? '')),
+        'start_date' => trim((string) ($_POST['start_date'] ?? '')),
+        'end_date' => trim((string) ($_POST['end_date'] ?? '')),
+        'format' => trim((string) ($_POST['format'] ?? '')),
+        'overs' => trim((string) ($_POST['overs'] ?? '20')),
+        'ground_type' => trim((string) ($_POST['ground_type'] ?? 'Grass')),
+        'prize_count' => (int) ($_POST['prize_count'] ?? 0),
+        'prize_amounts' => is_array($_POST['prize_amounts'] ?? null) ? $_POST['prize_amounts'] : [],
+        'entry_fee' => trim((string) ($_POST['entry_fee'] ?? '')),
+        'max_teams' => trim((string) ($_POST['max_teams'] ?? '8')),
+        'description' => trim((string) ($_POST['description'] ?? '')) !== '' ? trim((string) $_POST['description']) : DEFAULT_TOURNAMENT_DESCRIPTION,
+        'add_organizer_details' => !empty($_POST['add_organizer_details']),
+        'organizers' => $postedOrgs,
+    ]);
+
     try {
         // Validate required fields
-        $required_fields = ['tournament_name', 'venue', 'start_date', 'end_date', 'overs', 'format'];
-        foreach ($required_fields as $field) {
-            if (empty($_POST[$field])) {
-                throw new Exception("Field '$field' is required.");
+        $required_fields = [
+            'tournament_name' => 'Tournament Name',
+            'tournament_year' => 'Tournament Year',
+            'venue' => 'Venue',
+            'start_date' => 'Start Date',
+            'end_date' => 'End Date',
+            'overs' => 'Overs',
+            'format' => 'Format',
+        ];
+        foreach ($required_fields as $field => $label) {
+            if (trim((string) ($_POST[$field] ?? '')) === '') {
+                throw new Exception("{$label} is required.");
             }
+        }
+
+        $tournament_name = trim((string) $_POST['tournament_name']);
+        $tournament_year = validateTournamentYear($_POST['tournament_year']);
+        $venue = trim((string) $_POST['venue']);
+        $format = trim((string) $_POST['format']);
+        if (mb_strlen($format) > 100) {
+            throw new Exception("Format must be 100 characters or less.");
+        }
+        $overs = parseTournamentOvers($_POST['overs']);
+        $ground_type = trim((string) ($_POST['ground_type'] ?? ''));
+        if ($ground_type === '') {
+            $ground_type = 'Grass';
+        }
+        if (mb_strlen($ground_type) > 100) {
+            throw new Exception("Ground Type must be 100 characters or less.");
+        }
+
+        $max_teams = (int) ($_POST['max_teams'] ?? 8);
+        if ($max_teams < 2 || $max_teams > 16) {
+            throw new Exception("Max Teams must be between 2 and 16.");
+        }
+
+        $entry_fee_raw = trim((string) ($_POST['entry_fee'] ?? ''));
+        if ($entry_fee_raw !== '' && (!is_numeric($entry_fee_raw) || (float) $entry_fee_raw < 0)) {
+            throw new Exception("Entry Fee must be a non-negative amount.");
+        }
+        $entry_fee = $entry_fee_raw !== '' ? round((float) $entry_fee_raw, 2) : null;
+
+        $description = trim((string) ($_POST['description'] ?? ''));
+        if ($description === '') {
+            $description = DEFAULT_TOURNAMENT_DESCRIPTION;
         }
 
         // Validate dates
@@ -171,169 +217,145 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($start_date === false || $end_date === false) {
             throw new Exception("Invalid date format.");
         }
-
         if ($start_date > $end_date) {
             throw new Exception("End date must be after start date.");
         }
-
         if ($start_date < strtotime('today')) {
             throw new Exception("Start date cannot be in the past.");
         }
 
         // Check if tournament name already exists
-        $tournament_name = trim($_POST['tournament_name']);
         $stmt = $pdo->prepare("SELECT COUNT(*) FROM tournaments WHERE tournament_name = ?");
         $stmt->execute([$tournament_name]);
         if ($stmt->fetchColumn() > 0) {
             throw new Exception("A tournament with this name already exists. Please choose a different name.");
         }
 
-        // Generate tournament code
-        $words = explode(' ', $tournament_name);
+        // Validate prizes, organizers, and uploaded images BEFORE mutating DB
+        $prizeData = parseAndValidatePrizes($_POST);
+        $organizerData = parseAndValidateOrganizers($_POST, $_FILES);
+
+        $hasLogoUpload = isset($_FILES['tournament_logo']) && $_FILES['tournament_logo']['error'] !== UPLOAD_ERR_NO_FILE;
+        if ($hasLogoUpload) {
+            validateUploadedTournamentImage($_FILES['tournament_logo'], 2 * 1024 * 1024, 'Tournament Logo');
+        }
+
+        $hasBannerUpload = isset($_FILES['tournament_banner']) && $_FILES['tournament_banner']['error'] !== UPLOAD_ERR_NO_FILE;
+        if ($hasBannerUpload) {
+            validateUploadedTournamentImage($_FILES['tournament_banner'], 5 * 1024 * 1024, 'Tournament Banner');
+        }
+
+        // Generate unique tournament code
+        $words = preg_split('/\s+/', $tournament_name) ?: ['TR'];
         $base_code = '';
         foreach ($words as $word) {
             $base_code .= strtoupper(substr($word, 0, 1));
         }
-        $base_code = substr($base_code, 0, 5); // Limit to 5 characters
+        $base_code = substr(preg_replace('/[^A-Z0-9]/', '', $base_code), 0, 5) ?: 'TR';
 
         $code = $base_code;
-        $is_unique = false;
         $attempts = 0;
-
-        while (!$is_unique) {
+        while (true) {
             $stmt = $pdo->prepare("SELECT COUNT(*) FROM tournaments WHERE tournament_code = ?");
             $stmt->execute([$code]);
-            $count = $stmt->fetchColumn();
-
-            if ($count == 0) {
-                $is_unique = true;
-            } else {
-                // If collision, append random number and try again
-                $code = $base_code . rand(10, 99);
-                $attempts++;
-                // Safety break after 10 attempts
-                if ($attempts > 10) {
-                    $code = $base_code . time();
-                    break;
-                }
+            if ((int) $stmt->fetchColumn() === 0) {
+                break;
+            }
+            $code = $base_code . rand(10, 99);
+            $attempts++;
+            if ($attempts > 10) {
+                $code = $base_code . time();
+                break;
             }
         }
 
-        // Handle tournament logo upload
+        // Handle tournament logo & banner uploads cleanly with rollback tracking on any failure
         $logo_full_path = null;
         $logo_db_path = null;
-        if (isset($_FILES['tournament_logo']) && $_FILES['tournament_logo']['error'] === UPLOAD_ERR_OK) {
-            $allowed_types = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp', 'image/jfif', 'image/bmp', 'image/x-ms-bmp'];
-            $max_size = 2 * 1024 * 1024; // 2MB
-
-            if (!in_array($_FILES['tournament_logo']['type'], $allowed_types)) {
-                throw new Exception("Invalid logo file type. Only JPG, PNG, GIF, WEBP, JFIF, and BMP are allowed.");
-            }
-
-            if ($_FILES['tournament_logo']['size'] > $max_size) {
-                throw new Exception("Logo file size too large. Maximum 2MB allowed.");
-            }
-
-            $upload_dir = '../uploads/tournaments/';
-            if (!is_dir($upload_dir)) {
-                mkdir($upload_dir, 0755, true);
-            }
-
-            $file_extension = pathinfo($_FILES['tournament_logo']['name'], PATHINFO_EXTENSION);
-            $file_name = 'logo_' . time() . '_' . rand(1000, 9999) . '.' . $file_extension;
-            $logo_full_path = $upload_dir . $file_name;
-
-            if (move_uploaded_file($_FILES['tournament_logo']['tmp_name'], $logo_full_path)) {
-                $logo_db_path = 'uploads/tournaments/' . $file_name;
-            } else {
-                throw new Exception("Failed to upload tournament logo.");
-            }
-        }
-
-        // Handle tournament banner upload
         $banner_full_path = null;
         $banner_db_path = null;
-        if (isset($_FILES['tournament_banner']) && $_FILES['tournament_banner']['error'] === UPLOAD_ERR_OK) {
-            $allowed_types = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp', 'image/jfif', 'image/bmp', 'image/x-ms-bmp'];
-            $max_size = 5 * 1024 * 1024; // 5MB
-
-            if (!in_array($_FILES['tournament_banner']['type'], $allowed_types)) {
-                throw new Exception("Invalid banner file type. Only JPG, PNG, GIF, WEBP, JFIF, and BMP are allowed.");
-            }
-
-            if ($_FILES['tournament_banner']['size'] > $max_size) {
-                throw new Exception("Banner file size too large. Maximum 5MB allowed.");
-            }
-
-            $upload_dir = '../uploads/tournaments/';
-            if (!is_dir($upload_dir)) {
-                mkdir($upload_dir, 0755, true);
-            }
-
-            $file_extension = pathinfo($_FILES['tournament_banner']['name'], PATHINFO_EXTENSION);
-            $file_name = 'banner_' . time() . '_' . rand(1000, 9999) . '.' . $file_extension;
-            $banner_full_path = $upload_dir . $file_name;
-
-            if (move_uploaded_file($_FILES['tournament_banner']['tmp_name'], $banner_full_path)) {
-                $banner_db_path = 'uploads/tournaments/' . $file_name;
-            } else {
-                throw new Exception("Failed to upload tournament banner.");
-            }
-        }
-
-        // ─── Early Cloudinary Upload ───────────────────────────────────────────
         $tournament_logo_url = null;
         $tournament_logo_public_id = null;
         $tournament_banner_url = null;
         $tournament_banner_public_id = null;
+        $orgSync = ['uploaded' => [], 'superseded' => []];
 
-        if ($logo_full_path) {
-            $logo_res = uploadToCloudinary($logo_full_path);
-            if ($logo_res) {
-                $tournament_logo_url = $logo_res['url'];
-                $tournament_logo_public_id = $logo_res['public_id'];
+        try {
+            if ($hasLogoUpload) {
+                $savedLogo = saveUploadedTournamentImage($_FILES['tournament_logo'], 'logo', 2 * 1024 * 1024, 'Tournament Logo');
+                $logo_full_path = $savedLogo['disk_path'];
+                $logo_db_path = $savedLogo['db_path'];
+                $logo_res = uploadTournamentAssetToCloudinary($logo_full_path, 'tournaments');
+                if ($logo_res) {
+                    $tournament_logo_url = $logo_res['url'];
+                    $tournament_logo_public_id = $logo_res['public_id'];
+                }
             }
-        }
-        if ($banner_full_path) {
-            $banner_res = uploadToCloudinary($banner_full_path);
-            if ($banner_res) {
-                $tournament_banner_url = $banner_res['url'];
-                $tournament_banner_public_id = $banner_res['public_id'];
+
+            if ($hasBannerUpload) {
+                $savedBanner = saveUploadedTournamentImage($_FILES['tournament_banner'], 'banner', 5 * 1024 * 1024, 'Tournament Banner');
+                $banner_full_path = $savedBanner['disk_path'];
+                $banner_db_path = $savedBanner['db_path'];
+                $banner_res = uploadTournamentAssetToCloudinary($banner_full_path, 'tournaments');
+                if ($banner_res) {
+                    $tournament_banner_url = $banner_res['url'];
+                    $tournament_banner_public_id = $banner_res['public_id'];
+                }
             }
+
+            // Persist tournament, prizes, and organizers atomically
+            $pdo->beginTransaction();
+            $stmt = $pdo->prepare("
+                INSERT INTO tournaments (
+                    tournament_name, tournament_code, tournament_year, description, start_date, end_date,
+                    venue, overs, format, ground_type, prize_count, prize_amount, entry_fee,
+                    tournament_logo, tournament_logo_public_id,
+                    tournament_banner, tournament_banner_public_id,
+                    max_teams, created_by, status
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'upcoming')
+            ");
+
+            $stmt->execute([
+                $tournament_name,
+                $code,
+                $tournament_year,
+                $description,
+                $_POST['start_date'],
+                $_POST['end_date'],
+                $venue,
+                $overs,
+                $format,
+                $ground_type,
+                $prizeData['count'],
+                $prizeData['total'],
+                $entry_fee,
+                $logo_db_path,
+                $tournament_logo_public_id,
+                $banner_db_path,
+                $tournament_banner_public_id,
+                $max_teams,
+                $_SESSION['user_id'],
+            ]);
+
+            $tournament_id = (int) $pdo->lastInsertId();
+            saveTournamentPrizes($pdo, $tournament_id, $prizeData['amounts']);
+            $orgSync = saveTournamentOrganizers($pdo, $tournament_id, $organizerData, [], true);
+
+            $pdo->commit();
+        } catch (Throwable $dbErr) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            deleteLocalTournamentAsset($logo_db_path);
+            deleteLocalTournamentAsset($banner_db_path);
+            deleteTournamentAssetFromCloudinary($tournament_logo_public_id);
+            deleteTournamentAssetFromCloudinary($tournament_banner_public_id);
+            foreach ($orgSync['uploaded'] as $orgAsset) {
+                deleteLocalTournamentAsset($orgAsset['local_path'] ?? null);
+                deleteTournamentAssetFromCloudinary($orgAsset['public_id'] ?? null);
+            }
+            throw $dbErr;
         }
-
-        // Insert tournament
-        $stmt = $pdo->prepare("
-            INSERT INTO tournaments (
-                tournament_name, tournament_code, description, start_date, end_date, 
-                venue, overs, format, ground_type, prize_amount, entry_fee, 
-                tournament_logo, tournament_logo_public_id,
-                tournament_banner, tournament_banner_public_id,
-                max_teams, created_by, status
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'upcoming')
-        ");
-
-        $stmt->execute([
-            $tournament_name,
-            $code,
-            trim($_POST['description'] ?? ''),
-            $_POST['start_date'],
-            $_POST['end_date'],
-            trim($_POST['venue']),
-            (int) $_POST['overs'],
-            $_POST['format'],
-            $_POST['ground_type'] ?? 'Grass',
-            $_POST['prize_amount'] ? (float) $_POST['prize_amount'] : null,
-            $_POST['entry_fee'] ? (float) $_POST['entry_fee'] : null,
-            $logo_db_path,
-            $tournament_logo_public_id,
-            $banner_db_path,
-            $tournament_banner_public_id,
-            (int) ($_POST['max_teams'] ?? 8),
-            $_SESSION['user_id']
-        ]);
-
-        $tournament_id = (int) $pdo->lastInsertId();
 
         // 🔔 Send Push Notification to all players (Registered & Guests) via centralized util
         $registered_player_ids = $pdo->query("SELECT onesignal_player_id FROM user_devices WHERE user_id IS NOT NULL AND onesignal_player_id IS NOT NULL")->fetchAll(PDO::FETCH_COLUMN);
@@ -341,24 +363,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $all_player_ids = array_unique(array_merge($registered_player_ids, $guest_player_ids));
 
         if (!empty($all_player_ids)) {
-            $venue = trim($_POST['venue']);
-            $overs = (int) $_POST['overs'];
             $start_date_formatted = date('d M Y', strtotime($_POST['start_date']));
             $end_date_formatted = date('d M Y', strtotime($_POST['end_date']));
             $schedule_label = $start_date_formatted === $end_date_formatted
                 ? $start_date_formatted
                 : $start_date_formatted . ' - ' . $end_date_formatted;
 
-            $protocol = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on') ? "https" : "http";
+            $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+                || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+            $protocol = $isHttps ? "https" : "http";
             $host = $_SERVER['HTTP_HOST'];
             $base_url = "$protocol://$host/CPT_LEAGUE/";
             $notification_banner_url = generateTournamentAnnouncementBanner([
                 'title' => $tournament_name,
                 'venue' => $venue,
                 'period' => $schedule_label,
-                'format' => $_POST['format'],
+                'format' => $format,
                 'overs' => $overs,
-                'description' => trim($_POST['description'] ?? '') ?: 'Register your team and prepare for the opening fixtures.',
+                'description' => $description,
                 'logo_url' => $tournament_logo_url,
                 'banner_url' => $tournament_banner_url,
             ]);
@@ -374,7 +396,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'large_icon' => $notification_large_icon,
                     'small_icon' => 'ic_stat_notify',
                     'android_sound' => 'notification_sound',
-                    'target_url' => $base_url . "NavBarList/tournament_list.php"
+                    'target_url' => $base_url . "NavBarList/tournament_list.php",
                 ];
 
                 sendOneSignalNotification(
@@ -388,249 +410,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
 
-        // Redirect to tournament list with success message
         header("Location: ../NavBarList/tournament_list.php?success=1");
         exit();
-
     } catch (Exception $e) {
         $error = $e->getMessage();
     }
 }
 
+$isEdit = false;
 $page_title = "Create Tournament";
 require_once '../includes/header.php';
 ?>
-
-<!-- Glassmorphism Styling -->
-<style>
-    @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap');
-
-    :root {
-        --glass-bg: rgba(255, 255, 255, 0.95);
-        --glass-border: rgba(255, 255, 255, 0.2);
-        --glass-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.15);
-        --primary-gradient: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%);
-        --secondary-gradient: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
-        --text-primary: #1f2937;
-        --text-secondary: #6b7280;
-    }
-
-    body {
-        font-family: 'Outfit', sans-serif;
-        background-color: #f3f4f6;
-    }
-
-    .main-container {
-        min-height: 100vh;
-        padding: 2rem 1rem;
-        background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%);
-        background-image:
-            radial-gradient(at 0% 0%, rgba(99, 102, 241, 0.1) 0px, transparent 50%),
-            radial-gradient(at 100% 0%, rgba(168, 85, 247, 0.1) 0px, transparent 50%),
-            radial-gradient(at 100% 100%, rgba(59, 130, 246, 0.1) 0px, transparent 50%),
-            radial-gradient(at 0% 100%, rgba(236, 72, 153, 0.1) 0px, transparent 50%);
-        background-attachment: fixed;
-    }
-
-    .glass-card {
-        background: var(--glass-bg);
-        backdrop-filter: blur(20px);
-        -webkit-backdrop-filter: blur(20px);
-        border: 1px solid var(--glass-border);
-        box-shadow: var(--glass-shadow);
-        border-radius: 24px;
-        overflow: hidden;
-        animation: slideUp 0.6s ease-out;
-    }
-
-    .card-header-custom {
-        background: var(--primary-gradient);
-        padding: 2rem;
-        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-        position: relative;
-        overflow: hidden;
-    }
-
-    .card-header-custom::before {
-        content: '';
-        position: absolute;
-        top: 0;
-        left: 0;
-        right: 0;
-        bottom: 0;
-        background: linear-gradient(45deg, transparent 48%, rgba(255, 255, 255, 0.1) 50%, transparent 52%);
-        background-size: 200% 200%;
-        animation: shine 10s infinite linear;
-    }
-
-    @keyframes shine {
-        0% {
-            background-position: 200% 0;
-        }
-
-        100% {
-            background-position: -200% 0;
-        }
-    }
-
-    .card-header-title {
-        color: white;
-        margin: 0;
-        font-weight: 700;
-        font-size: 1.75rem;
-        position: relative;
-        z-index: 1;
-        display: flex;
-        align-items: center;
-        gap: 1rem;
-    }
-
-    .form-label {
-        font-weight: 600;
-        color: var(--text-primary);
-        margin-bottom: 0.5rem;
-        font-size: 0.9rem;
-    }
-
-    .input-group-text {
-        background-color: #f8fafc;
-        border: 2px solid #e5e7eb;
-        border-right: none;
-        color: #64748b;
-        transition: all 0.3s ease;
-    }
-
-    .form-control,
-    .form-select {
-        border-radius: 12px;
-        border: 2px solid #e5e7eb;
-        padding: 0.75rem 1rem;
-        font-size: 0.95rem;
-        transition: all 0.3s ease;
-        background-color: #fff;
-    }
-
-    .input-group .form-control,
-    .input-group .form-select {
-        border-top-right-radius: 12px;
-        border-bottom-right-radius: 12px;
-        border-left: none;
-    }
-
-    .form-control:focus,
-    .form-select:focus {
-        border-color: #6366f1;
-        box-shadow: none;
-    }
-
-    .input-group:focus-within .input-group-text {
-        border-color: #6366f1;
-        color: #6366f1;
-    }
-
-    .form-control:focus::placeholder {
-        color: #a5b4fc;
-    }
-
-    .section-title {
-        color: var(--text-secondary);
-        font-size: 0.85rem;
-        text-transform: uppercase;
-        letter-spacing: 0.1em;
-        font-weight: 700;
-        margin: 2rem 0 1.5rem;
-        display: flex;
-        align-items: center;
-        gap: 1rem;
-    }
-
-    .section-title::after {
-        content: '';
-        flex-grow: 1;
-        height: 1px;
-        background: #e5e7eb;
-    }
-
-    .btn-action {
-        border-radius: 12px;
-        padding: 0.75rem 1.5rem;
-        font-weight: 600;
-        transition: all 0.3s ease;
-        display: inline-flex;
-        align-items: center;
-        gap: 0.5rem;
-        border: none;
-    }
-
-    .btn-create {
-        background: var(--primary-gradient);
-        color: white;
-        box-shadow: 0 4px 6px -1px rgba(99, 102, 241, 0.3);
-    }
-
-    .btn-create:hover {
-        transform: translateY(-2px);
-        box-shadow: 0 8px 15px -3px rgba(99, 102, 241, 0.4);
-        color: white;
-    }
-
-    .btn-back {
-        background: white;
-        color: var(--text-primary);
-        border: 1px solid #e5e7eb;
-    }
-
-    .btn-back:hover {
-        background: #f9fafb;
-        border-color: #d1d5db;
-        transform: translateY(-2px);
-    }
-
-    @keyframes slideUp {
-        from {
-            opacity: 0;
-            transform: translateY(20px);
-        }
-
-        to {
-            opacity: 1;
-            transform: translateY(0);
-        }
-    }
-
-    /* Upload Box Style */
-    .upload-box {
-        border: 2px dashed #cbd5e1;
-        border-radius: 16px;
-        padding: 2rem;
-        text-align: center;
-        transition: all 0.3s ease;
-        background: #f8fafc;
-        cursor: pointer;
-        position: relative;
-    }
-
-    .upload-box:hover {
-        border-color: #6366f1;
-        background: #eef2ff;
-    }
-
-    .upload-box input[type="file"] {
-        position: absolute;
-        top: 0;
-        left: 0;
-        width: 100%;
-        height: 100%;
-        opacity: 0;
-        cursor: pointer;
-    }
-</style>
 
 <div class="main-container">
     <div class="row justify-content-center">
         <div class="col-xl-9 col-lg-10">
             <div class="glass-card">
-                <!-- Header -->
                 <div class="card-header-custom">
                     <h4 class="card-header-title">
                         <i class="fas fa-trophy"></i>
@@ -640,205 +435,16 @@ require_once '../includes/header.php';
 
                 <div class="card-body p-4 p-md-5">
                     <?php if (isset($error)): ?>
-                        <div class="alert alert-danger rounded-3 border-0 shadow-sm d-flex align-items-center mb-4">
+                        <div class="alert alert-danger rounded-3 border-0 shadow-sm d-flex align-items-center mb-4" role="alert">
                             <i class="fas fa-exclamation-circle fs-4 me-3"></i>
                             <div><?= htmlspecialchars($error) ?></div>
                         </div>
                     <?php endif; ?>
 
-                    <form id="createTournamentForm" method="POST" action="" enctype="multipart/form-data"
-                        class="needs-validation" novalidate>
+                    <form id="createTournamentForm" data-mode="create" method="POST" action=""
+                        enctype="multipart/form-data" class="needs-validation" novalidate>
 
-                        <!-- Basic Info Section -->
-                        <div class="section-title">
-                            <i class="fas fa-info-circle"></i> Basic Information
-                        </div>
-
-                        <div class="row g-4">
-                            <div class="col-md-7">
-                                <label class="form-label">Tournament Name <span class="text-danger">*</span></label>
-                                <div class="input-group">
-                                    <span class="input-group-text rounded-start-4">
-                                        <i class="fas fa-signature"></i>
-                                    </span>
-                                    <input type="text" class="form-control" name="tournament_name" required
-                                        placeholder="e.g. Premier League 2024">
-                                </div>
-                                <div class="invalid-feedback">Please provide a tournament name.</div>
-                            </div>
-                            <div class="col-md-5">
-                                <label class="form-label">Venue</label>
-                                <div class="input-group">
-                                    <span class="input-group-text rounded-start-4">
-                                        <i class="fas fa-map-marker-alt"></i>
-                                    </span>
-                                    <input type="text" class="form-control" name="venue"
-                                        placeholder="e.g. City Stadium">
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Schedule Section -->
-                        <div class="section-title">
-                            <i class="fas fa-calendar-alt"></i> Schedule
-                        </div>
-
-                        <div class="row g-4">
-                            <div class="col-md-6">
-                                <label class="form-label">Start Date <span class="text-danger">*</span></label>
-                                <div class="input-group">
-                                    <span class="input-group-text rounded-start-4">
-                                        <i class="fas fa-hourglass-start"></i>
-                                    </span>
-                                    <input type="date" class="form-control" name="start_date" required>
-                                </div>
-                                <div class="invalid-feedback">Please select a start date.</div>
-                            </div>
-                            <div class="col-md-6">
-                                <label class="form-label">End Date <span class="text-danger">*</span></label>
-                                <div class="input-group">
-                                    <span class="input-group-text rounded-start-4">
-                                        <i class="fas fa-hourglass-end"></i>
-                                    </span>
-                                    <input type="date" class="form-control" name="end_date" required>
-                                </div>
-                                <div class="invalid-feedback">Please select an end date.</div>
-                            </div>
-                        </div>
-
-                        <!-- Format Configuration -->
-                        <div class="section-title">
-                            <i class="fas fa-cogs"></i> Configuration
-                        </div>
-
-                        <div class="row g-4">
-                            <div class="col-md-4">
-                                <label class="form-label">Format <span class="text-danger">*</span></label>
-                                <div class="input-group">
-                                    <span class="input-group-text rounded-start-4">
-                                        <i class="fas fa-list-ul"></i>
-                                    </span>
-                                    <select class="form-select" name="format" required>
-                                        <option value="" disabled selected>Select Format</option>
-                                        <option value="T20">T20</option>
-                                        <option value="ODI">ODI</option>
-                                        <option value="Test">Test</option>
-                                        <option value="T10">T10</option>
-                                        <option value="The Hundred">The Hundred</option>
-                                    </select>
-                                </div>
-                                <div class="invalid-feedback">Please select the tournament format.</div>
-                            </div>
-                            <div class="col-md-4">
-                                <label class="form-label">Overs <span class="text-danger">*</span></label>
-                                <div class="input-group">
-                                    <span class="input-group-text rounded-start-4">
-                                        <i class="fas fa-bowling-ball"></i>
-                                    </span>
-                                    <select class="form-select" name="overs" required>
-                                        <option value="6">6 Overs</option>
-                                        <option value="8">8 Overs</option>
-                                        <option value="10">10 Overs</option>
-                                        <option value="20">20 Overs</option>
-                                        <option value="50">50 Overs</option>
-                                    </select>
-                                </div>
-                                <div class="invalid-feedback">Please select the number of overs.</div>
-                            </div>
-                            <div class="col-md-4">
-                                <label class="form-label">Ground Type</label>
-                                <div class="input-group">
-                                    <span class="input-group-text rounded-start-4">
-                                        <i class="fas fa-leaf"></i>
-                                    </span>
-                                    <select class="form-select" name="ground_type">
-                                        <option value="Grass">Grass</option>
-                                        <option value="Turf">Turf</option>
-                                        <option value="Artificial">Artificial</option>
-                                        <option value="Concrete">Concrete</option>
-                                    </select>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Financials & Logo -->
-                        <div class="section-title">
-                            <i class="fas fa-coins"></i> Details & Assets
-                        </div>
-
-                        <div class="row g-4">
-                            <div class="col-md-6">
-                                <div class="row g-4">
-                                    <div class="col-12">
-                                        <label class="form-label">Prize Amount (₹)</label>
-                                        <div class="input-group">
-                                            <span class="input-group-text rounded-start-4">
-                                                <i class="fas fa-award"></i>
-                                            </span>
-                                            <input type="number" class="form-control" name="prize_amount"
-                                                placeholder="100000">
-                                        </div>
-                                    </div>
-                                    <div class="col-12">
-                                        <label class="form-label">Entry Fee (₹)</label>
-                                        <div class="input-group">
-                                            <span class="input-group-text rounded-start-4">
-                                                <i class="fas fa-ticket-alt"></i>
-                                            </span>
-                                            <input type="number" class="form-control" name="entry_fee" placeholder="500"
-                                                min="0">
-                                        </div>
-                                    </div>
-                                    <div class="col-12">
-                                        <label class="form-label">Max Teams <span class="text-danger">*</span></label>
-                                        <div class="input-group">
-                                            <span class="input-group-text rounded-start-4">
-                                                <i class="fas fa-users"></i>
-                                            </span>
-                                            <input type="number" class="form-control" name="max_teams" min="2" max="16"
-                                                value="8" required>
-                                        </div>
-                                        <div class="invalid-feedback">Max teams (2-16).</div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="col-md-6">
-                                <label class="form-label">Tournament Logo</label>
-                                <div class="upload-box mb-3 d-flex flex-column justify-content-center align-items-center" style="height: 160px;">
-                                    <input type="file" name="tournament_logo" id="tournamentLogo" accept="image/*">
-                                    <div class="text-center" id="uploadPlaceholder">
-                                        <i class="fas fa-image text-muted fs-2 mb-2"></i>
-                                        <h6 class="fw-bold mb-1">Upload Logo</h6>
-                                        <small class="text-muted d-block small">PNG or JPG</small>
-                                    </div>
-                                    <div id="logoPreview" class="d-none w-100 h-100 text-center">
-                                        <img src="" alt="Preview" class="h-100 rounded-3 shadow-sm object-fit-contain">
-                                    </div>
-                                </div>
-
-                                <label class="form-label">Tournament Banner</label>
-                                <div class="upload-box d-flex flex-column justify-content-center align-items-center" style="height: 160px;">
-                                    <input type="file" name="tournament_banner" id="tournamentBanner" accept="image/*">
-                                    <div class="text-center" id="bannerPlaceholder">
-                                        <i class="fas fa-panorama text-muted fs-2 mb-2"></i>
-                                        <h6 class="fw-bold mb-1">Upload Banner</h6>
-                                        <small class="text-muted d-block small">Recommended: 1200x400</small>
-                                    </div>
-                                    <div id="bannerPreview" class="d-none w-100 h-100 text-center">
-                                        <img src="" alt="Preview" class="h-100 rounded-3 shadow-sm object-fit-cover w-100">
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="row mt-4">
-                            <div class="col-12">
-                                <label class="form-label">Description</label>
-                                <textarea class="form-control" name="description" rows="3"
-                                    placeholder="Enter tournament details..."></textarea>
-                            </div>
-                        </div>
+                        <?php require __DIR__ . '/../includes/tournament_form_fields.php'; ?>
 
                         <!-- Action Buttons -->
                         <div class="d-flex justify-content-between align-items-center pt-5 mt-4 border-top">
@@ -849,108 +455,11 @@ require_once '../includes/header.php';
                                 <i class="fas fa-save"></i> Create Tournament
                             </button>
                         </div>
-
                     </form>
                 </div>
             </div>
         </div>
     </div>
 </div>
-
-<script>
-    document.getElementById('createTournamentForm').addEventListener('submit', function (e) {
-        const form = this;
-
-        if (!form.checkValidity()) {
-            e.preventDefault();
-            e.stopPropagation();
-            form.classList.add('was-validated');
-            return;
-        }
-
-        const startDate = new Date(this.start_date.value);
-        const endDate = new Date(this.end_date.value);
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-
-        // Validate dates
-        if (startDate < today) {
-            e.preventDefault();
-            alert('Start date cannot be in the past.');
-            return;
-        }
-
-        if (endDate < startDate) {
-            e.preventDefault();
-            alert('End date must be after start date.');
-            return;
-        }
-
-        // Add loading state
-        const submitBtn = this.querySelector('button[type="submit"]');
-        const originalText = submitBtn.innerHTML;
-        submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>Creating...';
-        submitBtn.disabled = true;
-
-        // Re-enable after 10 seconds as fallback
-        setTimeout(() => {
-            submitBtn.innerHTML = originalText;
-            submitBtn.disabled = false;
-        }, 10000);
-    });
-
-    // Logo preview logic
-    document.getElementById('tournamentLogo').addEventListener('change', function (e) {
-        const previewContainer = document.getElementById('logoPreview');
-        const uploadPlaceholder = document.getElementById('uploadPlaceholder');
-        const previewImg = previewContainer.querySelector('img');
-
-        if (this.files && this.files[0]) {
-            const reader = new FileReader();
-            reader.onload = function (e) {
-                previewImg.src = e.target.result;
-                previewContainer.classList.remove('d-none');
-                uploadPlaceholder.classList.add('d-none');
-            }
-            reader.readAsDataURL(this.files[0]);
-        } else {
-            previewContainer.classList.add('d-none');
-            uploadPlaceholder.classList.remove('d-none');
-        }
-    });
-
-    // Banner preview logic
-    document.getElementById('tournamentBanner').addEventListener('change', function (e) {
-        const previewContainer = document.getElementById('bannerPreview');
-        const bannerPlaceholder = document.getElementById('bannerPlaceholder');
-        const previewImg = previewContainer.querySelector('img');
-
-        if (this.files && this.files[0]) {
-            const reader = new FileReader();
-            reader.onload = function (e) {
-                previewImg.src = e.target.result;
-                previewContainer.classList.remove('d-none');
-                bannerPlaceholder.classList.add('d-none');
-            }
-            reader.readAsDataURL(this.files[0]);
-        } else {
-            previewContainer.classList.add('d-none');
-            bannerPlaceholder.classList.remove('d-none');
-        }
-    });
-
-    // Set minimum date for start date
-    document.addEventListener('DOMContentLoaded', function () {
-        const startDateInput = document.querySelector('input[name="start_date"]');
-        const endDateInput = document.querySelector('input[name="end_date"]');
-
-        const today = new Date().toISOString().split('T')[0];
-        startDateInput.min = today;
-
-        startDateInput.addEventListener('change', function () {
-            endDateInput.min = this.value;
-        });
-    });
-</script>
 
 <?php require_once '../includes/footer.php'; ?>
