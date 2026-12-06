@@ -447,7 +447,7 @@ require_once '../includes/header.php';
                         <?php require __DIR__ . '/../includes/tournament_form_fields.php'; ?>
 
                         <!-- Action Buttons -->
-                        <div class="d-flex justify-content-between align-items-center pt-5 mt-4 border-top">
+                        <div class="d-flex justify-content-between align-items-center gap-2 pt-5 mt-4 border-top">
                             <button type="button" class="btn btn-action btn-back" onclick="window.history.back()">
                                 <i class="fas fa-arrow-left"></i> Back
                             </button>

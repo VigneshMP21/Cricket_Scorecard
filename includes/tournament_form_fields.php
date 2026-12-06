@@ -334,6 +334,33 @@ $bannerPreviewSrc = $form['banner_preview'] ?? '';
         transform: translateY(-2px);
     }
 
+    @media (max-width: 480px) {
+        .btn-action {
+            padding: 0.56rem 1rem;
+            font-size: 0.85rem;
+            gap: 0.38rem;
+            white-space: nowrap;
+        }
+    }
+
+    @media (max-width: 400px) {
+        .main-container {
+            padding: 1.25rem 0.75rem;
+        }
+
+        .glass-card > .card-body {
+            padding: 1.25rem !important;
+        }
+
+        .btn-action {
+            padding: 0.44rem 0.75rem;
+            font-size: 0.77rem;
+            border-radius: 10px;
+            gap: 0.3rem;
+            white-space: nowrap;
+        }
+    }
+
     @keyframes slideUp {
         from { opacity: 0; transform: translateY(20px); }
         to { opacity: 1; transform: translateY(0); }
