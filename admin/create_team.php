@@ -2,9 +2,11 @@
 require_once '../includes/db.php';
 require_once '../includes/onesignal_utils.php';
 require_once '../includes/html2image_utils.php';
+require_once '../includes/tournament_helpers.php';
 
 
 require_login();
+ensureTournamentSchema($pdo);
 
 // Auto-migrate schema
 try {
@@ -185,7 +187,7 @@ try {
 // Fetch all tournaments for dropdown
 $all_tournaments = [];
 try {
-    $stmt = $pdo->query("SELECT id, tournament_name FROM tournaments ORDER BY tournament_name ASC");
+    $stmt = $pdo->query("SELECT id, tournament_name, tournament_year, start_date FROM tournaments ORDER BY tournament_name ASC");
     $all_tournaments = $stmt->fetchAll(PDO::FETCH_ASSOC);
 } catch (PDOException $e) {
     // Handle error
@@ -540,6 +542,17 @@ require_once '../includes/header.php';
         background-color: #fff;
     }
 
+    .tournament-year-readonly,
+    .tournament-year-readonly:focus {
+        background-color: #f8fafc !important;
+        border-color: #e5e7eb !important;
+        color: #1e293b;
+        font-weight: 600;
+        cursor: not-allowed;
+        box-shadow: none !important;
+        user-select: none;
+    }
+
     .section-title {
         color: var(--text-secondary);
         font-size: 0.85rem;
@@ -785,20 +798,38 @@ require_once '../includes/header.php';
                                     </div>
 
                                     <div class="col-md-6">
-                                        <label class="form-label">Select Tournament</label>
+                                        <label class="form-label" for="tournamentSelect">Select Tournament</label>
                                         <div class="input-group">
                                             <span class="input-group-text bg-white border-end-0 rounded-start-4">
                                                 <i class="fas fa-trophy text-muted"></i>
                                             </span>
-                                            <select name="tournament_id"
+                                            <select name="tournament_id" id="tournamentSelect"
                                                 class="form-select border-start-0 rounded-end-4">
-                                                <option value="">No Tournament</option>
-                                                <?php foreach ($all_tournaments as $t): ?>
-                                                    <option value="<?= $t['id'] ?>">
+                                                <option value="" data-year="">No Tournament</option>
+                                                <?php foreach ($all_tournaments as $t):
+                                                    $tYear = !empty($t['tournament_year'])
+                                                        ? (int) $t['tournament_year']
+                                                        : (!empty($t['start_date']) ? (int) date('Y', strtotime($t['start_date'])) : 0);
+                                                ?>
+                                                    <option value="<?= (int) $t['id'] ?>" data-year="<?= $tYear > 0 ? $tYear : '' ?>">
                                                         <?= htmlspecialchars($t['tournament_name']) ?>
                                                     </option>
                                                 <?php endforeach; ?>
                                             </select>
+                                        </div>
+                                    </div>
+
+                                    <div class="col-md-6">
+                                        <label class="form-label" for="tournamentYearDisplay">Tournament Year</label>
+                                        <div class="input-group">
+                                            <span class="input-group-text bg-light border-end-0 rounded-start-4">
+                                                <i class="fas fa-calendar-alt text-muted"></i>
+                                            </span>
+                                            <input type="text"
+                                                class="form-control border-start-0 rounded-end-4 tournament-year-readonly"
+                                                id="tournamentYearDisplay" name="tournament_year" value=""
+                                                placeholder="Select a tournament" readonly tabindex="-1"
+                                                aria-readonly="true">
                                         </div>
                                     </div>
                                 </div>
@@ -964,109 +995,141 @@ require_once '../includes/header.php';
 <script>
     const selectedPlayers = new Set();
     const availablePlayers = <?= json_encode($players) ?>;
+    const emptyStateMarkup = document.getElementById('emptyState')?.outerHTML || `
+        <div class="text-center text-muted py-5" id="emptyState">
+            <i class="fas fa-arrow-left mb-2 opacity-50"></i>
+            <p class="small">Select players from the list</p>
+        </div>
+    `;
+
+    // Auto-fill non-typeable Tournament Year based on selected tournament
+    (function () {
+        const tournamentSelect = document.getElementById('tournamentSelect');
+        const yearDisplay = document.getElementById('tournamentYearDisplay');
+        if (!tournamentSelect || !yearDisplay) return;
+
+        function syncTournamentYear() {
+            const selectedOpt = tournamentSelect.options[tournamentSelect.selectedIndex];
+            const yr = selectedOpt ? (selectedOpt.getAttribute('data-year') || '') : '';
+            yearDisplay.value = yr;
+        }
+
+        ['keydown', 'beforeinput', 'paste', 'drop'].forEach((evt) => {
+            yearDisplay.addEventListener(evt, (e) => e.preventDefault());
+        });
+
+        tournamentSelect.addEventListener('change', syncTournamentYear);
+        syncTournamentYear();
+    })();
 
     function selectPlayer(element) {
-        const playerId = element.getAttribute('data-player-id');
+        const playerId = String(element.getAttribute('data-player-id') || '');
+        if (!playerId) return;
 
         const button = element.querySelector('button');
-        const icon = button.querySelector('i');
+        const icon = button ? button.querySelector('i') : null;
 
         if (selectedPlayers.has(playerId)) {
-            // Remove from selected
             selectedPlayers.delete(playerId);
             element.classList.remove('selected');
-
-            // Reset button/icon state
-            button.className = 'btn btn-sm btn-light rounded-circle shadow-sm';
-            icon.className = 'fas fa-plus text-primary';
+            if (button) button.className = 'btn btn-sm btn-light rounded-circle shadow-sm';
+            if (icon) icon.className = 'fas fa-plus text-primary';
         } else {
-            // Check max players
             if (selectedPlayers.size >= 15) {
                 alert('Maximum 15 players allowed per team');
                 return;
             }
 
-            // Add to selected
             selectedPlayers.add(playerId);
             element.classList.add('selected');
-
-            // Update button/icon state to show selected
-            button.className = 'btn btn-sm btn-success rounded-circle shadow-sm';
-            icon.className = 'fas fa-check text-white';
+            if (button) button.className = 'btn btn-sm btn-success rounded-circle shadow-sm';
+            if (icon) icon.className = 'fas fa-check text-white';
         }
 
         updateSelectedCount();
         updateSelectedList();
         updateCaptainOptions();
-
-        // Instead of completely hiding/showing in filter, we might want to just visually indicate selection.
-        // But keeping existing logic: filterPlayers re-runs often, let's keep it simple.
-        // The previous logic hid selected players from the available list.
-        // Let's modify filterPlayers to toggle visibility based on selection status too if we want that behavior.
-        // For now, let's stick to the previous behavior: Selected players stay in the list but marked selected.
-        // Actually, previous behavior (lines 448-450) HID selected players from Available column.
-        // Let's replicate that behavior.
-
         filterPlayers();
     }
 
     function updateSelectedList() {
         const selectedDiv = document.getElementById('selectedPlayers');
-        const emptyState = document.getElementById('emptyState');
+        if (!selectedDiv) return;
 
-        // Clear list but keep empty state element potentially (or just re-add it if needed)
         selectedDiv.innerHTML = '';
 
         if (selectedPlayers.size === 0) {
-            selectedDiv.appendChild(emptyState);
+            selectedDiv.innerHTML = emptyStateMarkup;
             return;
         }
 
         selectedPlayers.forEach(playerId => {
-            const player = availablePlayers.find(p => p.id == playerId);
-            if (player) {
-                const div = document.createElement('div');
-                div.className = 'player-item d-flex align-items-center bg-white border-0 shadow-sm mb-2';
-                div.style.cursor = 'default';
-                // We can add a remove button here
-                div.innerHTML = `
-                <div class="position-relative">
-                    <img src="${player.profile_image ? '../uploads/users/' + player.profile_image : '../images/default-player.jpg'}"
-                         alt="${player.name}"
-                         class="rounded-circle" width="48" height="48" style="object-fit: cover;">
-                </div>
-                <div class="ms-3 flex-grow-1">
-                    <h6 class="mb-0 fw-bold text-dark">${player.name}</h6>
-                    <span class="badge bg-light text-secondary border mt-1">
-                        ${player.playing_role}
-                    </span>
-                </div>
-                <button type="button" class="btn btn-sm btn-danger rounded-circle shadow-sm" style="width: 32px; height: 32px; padding: 0;" 
-                        onclick="removePlayer('${player.id}')">
-                    <i class="fas fa-times text-white"></i>
-                </button>
-            `;
-                selectedDiv.appendChild(div);
-            }
-        });
+            const player = availablePlayers.find(p => String(p.id) === String(playerId));
+            if (!player) return;
 
-        // We removed emptyState from DOM, so if we clear all, we need to create it again or just toggle display.
-        // Simplified: always re-render.
+            const div = document.createElement('div');
+            div.className = 'player-item d-flex align-items-center bg-white border-0 shadow-sm mb-2';
+            div.style.cursor = 'default';
+
+            const imgWrap = document.createElement('div');
+            imgWrap.className = 'position-relative';
+            const img = document.createElement('img');
+            img.src = player.profile_image ? '../uploads/users/' + player.profile_image : '../images/default-player.jpg';
+            img.alt = player.name || '';
+            img.className = 'rounded-circle';
+            img.width = 48;
+            img.height = 48;
+            img.style.objectFit = 'cover';
+            imgWrap.appendChild(img);
+
+            const infoDiv = document.createElement('div');
+            infoDiv.className = 'ms-3 flex-grow-1';
+            const h6 = document.createElement('h6');
+            h6.className = 'mb-0 fw-bold text-dark';
+            h6.textContent = player.name || '';
+            const roleSpan = document.createElement('span');
+            roleSpan.className = 'badge bg-light text-secondary border mt-1';
+            roleSpan.textContent = player.playing_role || '';
+            infoDiv.appendChild(h6);
+            infoDiv.appendChild(roleSpan);
+
+            const removeBtn = document.createElement('button');
+            removeBtn.type = 'button';
+            removeBtn.className = 'btn btn-sm btn-danger rounded-circle shadow-sm';
+            removeBtn.style.width = '32px';
+            removeBtn.style.height = '32px';
+            removeBtn.style.padding = '0';
+            removeBtn.setAttribute('aria-label', 'Remove player');
+            removeBtn.innerHTML = '<i class="fas fa-times text-white"></i>';
+            removeBtn.addEventListener('click', function (e) {
+                e.stopPropagation();
+                removePlayer(String(player.id));
+            });
+
+            div.appendChild(imgWrap);
+            div.appendChild(infoDiv);
+            div.appendChild(removeBtn);
+            selectedDiv.appendChild(div);
+        });
     }
 
     function removePlayer(playerId) {
-        // Find the original element in available list to toggle its state back
-        const availableItem = document.querySelector(`.player-item[data-player-id="${playerId}"]`);
+        const normalizedId = String(playerId);
+        selectedPlayers.delete(normalizedId);
+
+        const availableItem = document.querySelector(`#availablePlayers .player-item[data-player-id="${CSS.escape(normalizedId)}"]`);
         if (availableItem) {
-            selectPlayer(availableItem);
-        } else {
-            // Fallback if not visible
-            selectedPlayers.delete(playerId);
-            updateSelectedCount();
-            updateSelectedList();
-            updateCaptainOptions();
-            filterPlayers();
+            availableItem.classList.remove('selected');
+            const button = availableItem.querySelector('button');
+            const icon = button ? button.querySelector('i') : null;
+            if (button) button.className = 'btn btn-sm btn-light rounded-circle shadow-sm';
+            if (icon) icon.className = 'fas fa-plus text-primary';
         }
+
+        updateSelectedCount();
+        updateSelectedList();
+        updateCaptainOptions();
+        filterPlayers();
     }
 
     let searchTimeout;
@@ -1077,13 +1140,17 @@ require_once '../includes/header.php';
     }
 
     function filterPlayers() {
-        const searchTerm = document.getElementById('searchPlayers').value.toLowerCase().trim();
+        const searchInput = document.getElementById('searchPlayers');
+        const availableCountEl = document.getElementById('availableCount');
+        if (!searchInput || !availableCountEl) return;
+
+        const searchTerm = searchInput.value.toLowerCase().trim();
         const players = document.querySelectorAll('#availablePlayers .player-item');
 
         if (searchTerm === '') {
             let availableCount = 0;
             players.forEach(player => {
-                const playerId = player.getAttribute('data-player-id');
+                const playerId = String(player.getAttribute('data-player-id') || '');
                 const isSelected = selectedPlayers.has(playerId);
                 if (isSelected) {
                     player.classList.add('d-none');
@@ -1092,13 +1159,13 @@ require_once '../includes/header.php';
                     availableCount++;
                 }
             });
-            document.getElementById('availableCount').textContent = availableCount;
+            availableCountEl.textContent = availableCount;
             return;
         }
 
         let availableCount = 0;
         players.forEach(player => {
-            const playerId = player.getAttribute('data-player-id');
+            const playerId = String(player.getAttribute('data-player-id') || '');
             const nameEl = player.querySelector('h6');
             const roleEl = player.querySelector('.badge');
 
@@ -1109,7 +1176,6 @@ require_once '../includes/header.php';
             const matchesSearch = playerName.includes(searchTerm) || playingRole.includes(searchTerm);
 
             // Hide if selected (move to right column) OR doesn't match search
-            // Search filtering should work independently from player selection visibility
             const shouldShow = matchesSearch && !isSelected;
 
             if (shouldShow) {
@@ -1121,12 +1187,14 @@ require_once '../includes/header.php';
         });
 
         // Update available count in header
-        document.getElementById('availableCount').textContent = availableCount;
+        availableCountEl.textContent = availableCount;
     }
 
     function updateSelectedCount() {
-        document.getElementById('selectedCount').textContent = selectedPlayers.size;
-        document.getElementById('selectedPlayersInput').value = Array.from(selectedPlayers).join(',');
+        const selectedCountEl = document.getElementById('selectedCount');
+        const selectedPlayersInput = document.getElementById('selectedPlayersInput');
+        if (selectedCountEl) selectedCountEl.textContent = selectedPlayers.size;
+        if (selectedPlayersInput) selectedPlayersInput.value = Array.from(selectedPlayers).join(',');
     }
 
     function updateCaptainOptions() {
@@ -1248,8 +1316,8 @@ require_once '../includes/header.php';
     });
 
     // Update captain options when selections change
-    document.getElementById('captainSelect').addEventListener('change', updateCaptainOptions);
-    document.getElementById('viceCaptainSelect').addEventListener('change', updateCaptainOptions);
+    document.getElementById('captainSelect')?.addEventListener('change', updateCaptainOptions);
+    document.getElementById('viceCaptainSelect')?.addEventListener('change', updateCaptainOptions);
 
     // Initialize
     filterPlayers();
