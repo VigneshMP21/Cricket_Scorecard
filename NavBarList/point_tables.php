@@ -1,6 +1,9 @@
 <?php
 require_once '../includes/db.php';
+require_once '../includes/point_table_helpers.php';
 // Public access - no login required
+
+ensurePointTableSchema($pdo);
 
 // Handle delete action
 if (isset($_GET['delete']) && is_numeric($_GET['delete'])) {
@@ -20,8 +23,18 @@ if (isset($_GET['delete']) && is_numeric($_GET['delete'])) {
 
         $pdo->commit();
 
-        // Redirect with success message
-        header("Location: point_tables.php?deleted=1");
+        // Redirect preserving active filters
+        $redirect_params = ['deleted' => 1];
+        if (isset($_GET['tournament_id']) && ctype_digit((string) $_GET['tournament_id'])) {
+            $redirect_params['tournament_id'] = (int) $_GET['tournament_id'];
+        }
+        if (isset($_GET['year']) && ctype_digit((string) $_GET['year'])) {
+            $redirect_params['year'] = (int) $_GET['year'];
+        }
+        if (!empty($_GET['table_type'])) {
+            $redirect_params['table_type'] = trim((string) $_GET['table_type']);
+        }
+        header("Location: point_tables.php?" . http_build_query($redirect_params));
         exit();
     } catch (PDOException $e) {
         if ($pdo->inTransaction()) {
@@ -33,17 +46,90 @@ if (isset($_GET['delete']) && is_numeric($_GET['delete'])) {
 
 // Handle success messages
 $success_message = '';
-if (isset($_GET['deleted'])) {
+if (isset($_GET['success'])) {
+    $success_message = 'Point table created successfully!';
+} elseif (isset($_GET['deleted'])) {
     $success_message = 'Point table deleted successfully!';
 } elseif (isset($_GET['updated'])) {
     $success_message = 'Point table updated successfully!';
 }
 
-// Fetch point tables
-$pointTables = [];
+// Fetch tournaments & existing years for filters
+$tournaments = [];
+$available_years_map = [];
 try {
     $stmt = $pdo->query("
-        SELECT pt.*, t.tournament_name,
+        SELECT id, tournament_name, tournament_year, start_date
+        FROM tournaments
+        ORDER BY COALESCE(NULLIF(tournament_year, 0), YEAR(start_date)) DESC, tournament_name ASC
+    ");
+    while ($tRow = $stmt->fetch(PDO::FETCH_ASSOC)) {
+        $effYear = 0;
+        if (!empty($tRow['tournament_year'])) {
+            $effYear = (int) $tRow['tournament_year'];
+        } elseif (!empty($tRow['start_date'])) {
+            $ts = strtotime($tRow['start_date']);
+            if ($ts !== false) {
+                $effYear = (int) date('Y', $ts);
+            }
+        }
+        $tRow['effective_year'] = $effYear;
+        if ($effYear > 0) {
+            $available_years_map[$effYear] = true;
+        }
+        $tournaments[] = $tRow;
+    }
+} catch (PDOException $e) {
+    // Handle error
+}
+
+$available_years = array_keys($available_years_map);
+rsort($available_years, SORT_NUMERIC);
+
+// Gather Point Table Type options (standard types + any legacy DB values)
+$type_options = POINT_TABLE_TYPES;
+try {
+    $dbTypes = $pdo->query("SELECT DISTINCT table_type FROM point_tables WHERE table_type IS NOT NULL AND TRIM(table_type) != ''")->fetchAll(PDO::FETCH_COLUMN);
+    foreach ($dbTypes as $dt) {
+        $dtTrim = trim((string) $dt);
+        if ($dtTrim !== '' && !in_array($dtTrim, $type_options, true)) {
+            $type_options[] = $dtTrim;
+        }
+    }
+} catch (PDOException $e) {}
+
+// Resolve active filters
+$requested_year = isset($_GET['year']) && ctype_digit((string) $_GET['year']) ? (int) $_GET['year'] : 0;
+$selected_year = ($requested_year > 0 && isset($available_years_map[$requested_year])) ? $requested_year : 0;
+
+$selected_tournament_id = isset($_GET['tournament_id']) && ctype_digit((string) $_GET['tournament_id']) ? (int) $_GET['tournament_id'] : 0;
+if ($selected_year > 0 && $selected_tournament_id > 0) {
+    $matchesYear = false;
+    foreach ($tournaments as $tRow) {
+        if ((int) $tRow['id'] === $selected_tournament_id && (int) $tRow['effective_year'] === $selected_year) {
+            $matchesYear = true;
+            break;
+        }
+    }
+    if (!$matchesYear) {
+        $selected_tournament_id = 0;
+    }
+}
+
+$requested_type = trim((string) ($_GET['table_type'] ?? ''));
+$selected_type = in_array($requested_type, $type_options, true) ? $requested_type : '';
+
+$filtered_tournament_options = $selected_year > 0
+    ? array_values(array_filter($tournaments, static function ($tRow) use ($selected_year) {
+        return (int) ($tRow['effective_year'] ?? 0) === $selected_year;
+    }))
+    : $tournaments;
+
+// Fetch point tables with applied filters
+$pointTables = [];
+try {
+    $sql = "
+        SELECT pt.*, t.tournament_name, t.tournament_year, t.start_date,
                COUNT(DISTINCT pte.team_id) as team_count,
                (SELECT GROUP_CONCAT(t2.team_logo) FROM point_table_entries pte2 JOIN teams t2 ON pte2.team_id = t2.id WHERE pte2.point_table_id = pt.id) as team_logos,
                (SELECT COUNT(*) FROM matches m 
@@ -63,9 +149,27 @@ try {
         FROM point_tables pt
         LEFT JOIN tournaments t ON pt.tournament_id = t.id
         LEFT JOIN point_table_entries pte ON pt.id = pte.point_table_id
-        GROUP BY pt.id
-        ORDER BY pt.created_at DESC
-    ");
+        WHERE 1=1
+    ";
+
+    $params = [];
+    if ($selected_tournament_id > 0) {
+        $sql .= " AND pt.tournament_id = ?";
+        $params[] = $selected_tournament_id;
+    }
+    if ($selected_year > 0) {
+        $sql .= " AND COALESCE(NULLIF(t.tournament_year, 0), YEAR(t.start_date)) = ?";
+        $params[] = $selected_year;
+    }
+    if ($selected_type !== '') {
+        $sql .= " AND pt.table_type = ?";
+        $params[] = $selected_type;
+    }
+
+    $sql .= " GROUP BY pt.id ORDER BY pt.created_at DESC";
+
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($params);
     $pointTables = $stmt->fetchAll(PDO::FETCH_ASSOC);
 } catch (PDOException $e) {
     // Handle error
@@ -124,24 +228,281 @@ require_once '../includes/header.php';
         color: #1e293b;
     }
 
+    /* Header & Filters Bar */
+    .pt-header-bar {
+        display: flex;
+        flex-direction: row;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: nowrap;
+        gap: 0.9rem;
+    }
+
+    .pt-page-title {
+        white-space: nowrap;
+        flex-shrink: 0;
+        font-size: 1.55rem;
+        line-height: 1.25;
+    }
+
+    .pt-header-controls {
+        display: flex;
+        flex-direction: row;
+        align-items: center;
+        flex-wrap: nowrap;
+        gap: 0.6rem;
+        margin-inline-start: auto;
+        min-inline-size: 0;
+    }
+
+    .pt-filters-row {
+        display: flex;
+        flex-direction: row;
+        align-items: center;
+        flex-wrap: nowrap;
+        gap: 0.5rem;
+    }
+
+    .pt-filter-tournament {
+        width: 195px;
+        min-inline-size: 155px;
+    }
+
+    .pt-filter-year {
+        width: 134px;
+        min-inline-size: 124px;
+        flex-shrink: 0;
+    }
+
+    .pt-filter-type {
+        width: 155px;
+        min-inline-size: 132px;
+        flex-shrink: 0;
+    }
+
+    .pt-filter-icon {
+        position: absolute;
+        left: 13px;
+        top: 50%;
+        transform: translateY(-50%);
+        z-index: 5;
+        font-size: 0.82rem;
+        pointer-events: none;
+    }
+
+    .pt-filter-select {
+        height: 40px;
+        padding: 0.4rem 2rem 0.4rem 2.2rem;
+        font-size: 0.88rem;
+        font-weight: 500;
+        color: #1e293b;
+        background-color: #ffffff;
+        cursor: pointer;
+        text-overflow: ellipsis;
+    }
+
+    .pt-create-btn {
+        height: 40px;
+        padding: 0 1.05rem;
+        font-size: 0.88rem;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        white-space: nowrap;
+        flex-shrink: 0;
+        line-height: 1.2;
+    }
+
     /* Responsive Adjustments */
+    @media (max-width: 991.98px) {
+        .pt-header-bar {
+            flex-direction: column;
+            align-items: stretch;
+            gap: 0.75rem;
+        }
+
+        .pt-page-title {
+            font-size: 1.45rem;
+        }
+
+        .pt-header-controls {
+            flex-direction: column;
+            align-items: stretch;
+            margin-inline-start: 0;
+            width: 100%;
+            gap: 0.65rem;
+        }
+
+        .pt-filters-row {
+            width: 100%;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+        }
+
+        .pt-filter-tournament {
+            flex: 1 1 200px;
+            width: auto;
+            min-inline-size: 0;
+        }
+
+        .pt-filter-year {
+            flex: 0 0 auto;
+            width: 122px;
+            min-inline-size: 112px;
+        }
+
+        .pt-filter-type {
+            flex: 1 1 150px;
+            width: auto;
+            min-inline-size: 130px;
+        }
+
+        .pt-create-btn {
+            align-self: flex-start;
+            height: 36px;
+            padding: 0 0.95rem;
+            font-size: 0.84rem;
+        }
+    }
+
     @media (max-width: 576px) {
         .team-avatar-wrapper img {
             width: 30px;
             height: 30px;
+        }
+
+        .pt-filter-tournament {
+            flex: 1 1 calc(100% - 130px);
+        }
+
+        .pt-filter-type {
+            flex: 1 1 100%;
+        }
+    }
+
+    @media (max-width: 480px) {
+        .pt-page-title {
+            font-size: 1.3rem;
+        }
+
+        .pt-filter-year {
+            width: 116px;
+            min-inline-size: 110px;
+        }
+
+        .pt-filter-tournament {
+            flex: 1 1 calc(100% - 126px);
+        }
+
+        .pt-filter-icon {
+            left: 11px;
+            font-size: 0.76rem;
+        }
+
+        .pt-filter-select {
+            height: 36px;
+            padding: 0.32rem 1.65rem 0.32rem 1.9rem;
+            font-size: 0.82rem;
+            background-size: 11px 9px;
+            background-position: right 0.55rem center;
+        }
+
+        .pt-create-btn {
+            height: 34px;
+            padding: 0 0.88rem;
+            font-size: 0.8rem;
+        }
+    }
+
+    @media (max-width: 400px) {
+        .pt-page-title {
+            font-size: 1.2rem;
+        }
+
+        .pt-filters-row {
+            gap: 0.4rem;
+        }
+
+        .pt-filter-year {
+            width: 108px;
+            min-inline-size: 104px;
+        }
+
+        .pt-filter-tournament {
+            flex: 1 1 calc(100% - 116px);
+        }
+
+        .pt-filter-icon {
+            left: 10px;
+            font-size: 0.72rem;
+        }
+
+        .pt-filter-select {
+            height: 34px;
+            padding: 0.28rem 1.45rem 0.28rem 1.72rem;
+            font-size: 0.76rem;
+            background-size: 10px 8px;
+            background-position: right 0.45rem center;
+        }
+
+        .pt-create-btn {
+            height: 32px;
+            padding: 0 0.8rem;
+            font-size: 0.76rem;
         }
     }
 </style>
 
 <div class="container-fluid py-4"
     style="background: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 50%, #cbd5e1 100%); min-height: calc(100vh - 76px);">
-    <div class="d-flex justify-content-between align-items-center mb-5">
-        <h2 class="text-dark fw-bold m-0"><i class="fas fa-table me-2 text-primary"></i>Point Tables</h2>
-        <?php if (isset($_SESSION['role']) && $_SESSION['role'] == 'admin'): ?>
-            <a href="../admin/create_point_table.php" class="btn btn-primary rounded-pill px-4 shadow-sm">
-                <i class="fas fa-plus me-2"></i>Create Table
-            </a>
-        <?php endif; ?>
+    <div id="pointTablesHeaderBar" class="pt-header-bar mb-4 mb-lg-5">
+        <h2 class="pt-page-title text-dark fw-bold m-0"><i class="fas fa-table me-2 text-primary"></i>Point Tables</h2>
+        <div class="pt-header-controls">
+            <div class="pt-filters-row">
+                <div class="pt-filter-tournament position-relative">
+                    <i class="fas fa-trophy text-muted pt-filter-icon" aria-hidden="true"></i>
+                    <select id="tournamentFilter" name="tournament_id"
+                        class="form-select pt-filter-select rounded-pill shadow-sm border-0"
+                        aria-label="Filter point tables by tournament">
+                        <option value="">All Tournaments</option>
+                        <?php foreach ($filtered_tournament_options as $tRow): ?>
+                            <option value="<?= (int) $tRow['id'] ?>"
+                                data-year="<?= (int) ($tRow['effective_year'] ?? 0) ?>"
+                                <?= $selected_tournament_id === (int) $tRow['id'] ? 'selected' : '' ?>>
+                                <?= htmlspecialchars($tRow['tournament_name']) ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="pt-filter-year position-relative">
+                    <i class="fas fa-calendar-alt text-muted pt-filter-icon" aria-hidden="true"></i>
+                    <select id="yearFilter" name="year"
+                        class="form-select pt-filter-select rounded-pill shadow-sm border-0"
+                        aria-label="Filter point tables by year">
+                        <option value=""<?= $selected_year === 0 ? ' selected' : '' ?>>All Years</option>
+                        <?php foreach ($available_years as $yr): ?>
+                            <option value="<?= (int) $yr ?>"<?= $selected_year === (int) $yr ? ' selected' : '' ?>><?= (int) $yr ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="pt-filter-type position-relative">
+                    <i class="fas fa-layer-group text-muted pt-filter-icon" aria-hidden="true"></i>
+                    <select id="typeFilter" name="table_type"
+                        class="form-select pt-filter-select rounded-pill shadow-sm border-0"
+                        aria-label="Filter point tables by type">
+                        <option value=""<?= $selected_type === '' ? ' selected' : '' ?>>All Types</option>
+                        <?php foreach ($type_options as $ptType): ?>
+                            <option value="<?= htmlspecialchars($ptType) ?>"<?= $selected_type === $ptType ? ' selected' : '' ?>><?= htmlspecialchars($ptType) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+            </div>
+            <?php if (isset($_SESSION['role']) && $_SESSION['role'] == 'admin'): ?>
+                <a href="../admin/create_point_table.php" class="btn btn-primary rounded-pill shadow-sm fw-bold pt-create-btn">
+                    <i class="fas fa-plus me-1"></i>Create Table
+                </a>
+            <?php endif; ?>
+        </div>
     </div>
 
     <?php if (isset($error)): ?>
@@ -188,15 +549,27 @@ require_once '../includes/header.php';
 
                         <!-- Card Header -->
                         <div class="card-header border-0 pt-4 px-4 pb-0 bg-white">
-                            <?php if ($table['tournament_name']): ?>
-                                <small class="text-uppercase text-muted fw-bold letter-spacing-2" style="font-size: 0.7rem;">
-                                    <?= htmlspecialchars($table['tournament_name']) ?>
+                            <div class="pe-5">
+                                <small class="text-uppercase text-muted fw-bold letter-spacing-2 d-block" style="font-size: 0.7rem;">
+                                    <?= $table['tournament_name'] ? htmlspecialchars($table['tournament_name']) : 'General League' ?>
                                 </small>
-                            <?php else: ?>
-                                <small class="text-uppercase text-muted fw-bold letter-spacing-2" style="font-size: 0.7rem;">
-                                    General League
-                                </small>
-                            <?php endif; ?>
+                                <div class="d-flex flex-wrap align-items-center gap-1 mt-1">
+                                    <?php
+                                    $cardType = !empty($table['table_type']) ? $table['table_type'] : 'League Match';
+                                    $cardYear = !empty($table['tournament_year'])
+                                        ? (int) $table['tournament_year']
+                                        : (!empty($table['start_date']) ? (int) date('Y', strtotime($table['start_date'])) : 0);
+                                    ?>
+                                    <span class="badge rounded-pill bg-primary-subtle text-primary border border-primary-subtle fw-semibold" style="font-size: 0.7rem;">
+                                        <i class="fas fa-layer-group me-1"></i><?= htmlspecialchars($cardType) ?>
+                                    </span>
+                                    <?php if ($cardYear > 0): ?>
+                                        <span class="badge rounded-pill bg-light text-secondary border" style="font-size: 0.7rem;">
+                                            <?= $cardYear ?>
+                                        </span>
+                                    <?php endif; ?>
+                                </div>
+                            </div>
                             <h4 class="mt-2 mb-3 fw-bold text-dark"><?= htmlspecialchars($table['table_name']) ?></h4>
                         </div>
 
@@ -337,15 +710,61 @@ require_once '../includes/header.php';
 </div>
 
 <script>
+    // Filter navigation for Tournament, Year, and Point Table Type
+    (function () {
+        const tournamentSelect = document.getElementById('tournamentFilter');
+        const yearSelect = document.getElementById('yearFilter');
+        const typeSelect = document.getElementById('typeFilter');
+
+        function applyFilters(changedSource) {
+            const params = new URLSearchParams();
+            const yearVal = yearSelect ? yearSelect.value.trim() : '';
+            const typeVal = typeSelect ? typeSelect.value.trim() : '';
+            let tournamentVal = tournamentSelect ? tournamentSelect.value.trim() : '';
+
+            if (changedSource === 'year' && yearVal && tournamentSelect) {
+                const selectedOpt = tournamentSelect.options[tournamentSelect.selectedIndex];
+                if (selectedOpt && selectedOpt.dataset.year && selectedOpt.dataset.year !== yearVal) {
+                    tournamentVal = '';
+                }
+            }
+
+            if (tournamentVal) {
+                params.set('tournament_id', tournamentVal);
+            }
+            if (yearVal) {
+                params.set('year', yearVal);
+            }
+            if (typeVal) {
+                params.set('table_type', typeVal);
+            }
+
+            const qs = params.toString();
+            window.location.href = 'point_tables.php' + (qs ? '?' + qs : '');
+        }
+
+        tournamentSelect?.addEventListener('change', () => applyFilters('tournament'));
+        yearSelect?.addEventListener('change', () => applyFilters('year'));
+        typeSelect?.addEventListener('change', () => applyFilters('type'));
+    })();
+
     // Handle delete confirmation modal
     document.querySelectorAll('.delete-table-btn').forEach(btn => {
         btn.addEventListener('click', function (e) {
             e.preventDefault(); // Prevent default link behavior
             const tableId = this.getAttribute('data-table-id');
             const tableName = this.getAttribute('data-table-name');
+            const currentParams = new URLSearchParams(window.location.search);
+            const deleteParams = new URLSearchParams({ delete: tableId });
+            ['tournament_id', 'year', 'table_type'].forEach(key => {
+                const val = currentParams.get(key);
+                if (val) {
+                    deleteParams.set(key, val);
+                }
+            });
 
             document.getElementById('deleteTableName').textContent = tableName;
-            document.getElementById('confirmDeleteBtn').href = `point_tables.php?delete=${tableId}`;
+            document.getElementById('confirmDeleteBtn').href = `point_tables.php?${deleteParams.toString()}`;
         });
     });
 </script>

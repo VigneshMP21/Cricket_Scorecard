@@ -2,6 +2,7 @@
 require_once '../includes/db.php';
 require_once '../includes/onesignal_utils.php';
 require_once '../includes/html2image_utils.php';
+require_once '../includes/point_table_helpers.php';
 
 
 if (class_exists('Cloudinary\Configuration\Configuration')) {
@@ -205,6 +206,8 @@ if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'admin') {
     exit();
 }
 
+ensurePointTableSchema($pdo);
+
 // Fetch teams (excluding those already in point tables)
 $teams = [];
 try {
@@ -228,12 +231,47 @@ try {
     // Handle error
 }
 
+$form = [
+    'table_name' => '',
+    'table_type' => '',
+    'tournament_id' => '',
+    'win_points' => 2,
+    'loss_points' => 0,
+    'draw_points' => 1,
+    'nr_points' => 1,
+    'qualify_count' => 4,
+];
+
 // Handle form submission
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $form = [
+        'table_name' => trim((string) ($_POST['table_name'] ?? '')),
+        'table_type' => trim((string) ($_POST['table_type'] ?? '')),
+        'tournament_id' => trim((string) ($_POST['tournament_id'] ?? '')),
+        'win_points' => (int) ($_POST['win_points'] ?? 2),
+        'loss_points' => (int) ($_POST['loss_points'] ?? 0),
+        'draw_points' => (int) ($_POST['draw_points'] ?? 1),
+        'nr_points' => (int) ($_POST['nr_points'] ?? 1),
+        'qualify_count' => (int) ($_POST['qualify_count'] ?? 4),
+    ];
+
     try {
         // Validate required fields
-        if (empty($_POST['table_name'])) {
+        if ($form['table_name'] === '') {
             throw new Exception("Point table name is required.");
+        }
+
+        $table_type = validatePointTableType($form['table_type']);
+
+        if ($form['tournament_id'] === '' || !ctype_digit($form['tournament_id']) || (int) $form['tournament_id'] <= 0) {
+            throw new Exception("Please select a tournament.");
+        }
+        $tournament_id = (int) $form['tournament_id'];
+
+        $stmtCheckTour = $pdo->prepare("SELECT id FROM tournaments WHERE id = ?");
+        $stmtCheckTour->execute([$tournament_id]);
+        if (!$stmtCheckTour->fetchColumn()) {
+            throw new Exception("Selected tournament does not exist.");
         }
 
         $selected_teams = $_POST['teams'] ?? [];
@@ -244,18 +282,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // Insert point table
         $stmt = $pdo->prepare("
             INSERT INTO point_tables (
-                table_name, tournament_id, win_points, loss_points, draw_points, nr_points, qualify_count, created_by
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                table_name, table_type, tournament_id, win_points, loss_points, draw_points, nr_points, qualify_count, created_by
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         ");
 
         $stmt->execute([
-            trim($_POST['table_name']),
-            $_POST['tournament_id'] ? (int) $_POST['tournament_id'] : null,
-            (int) ($_POST['win_points'] ?? 2),
-            (int) ($_POST['loss_points'] ?? 0),
-            (int) ($_POST['draw_points'] ?? 1),
-            (int) ($_POST['nr_points'] ?? 1),
-            (int) ($_POST['qualify_count'] ?? 4),
+            $form['table_name'],
+            $table_type,
+            $tournament_id,
+            $form['win_points'],
+            $form['loss_points'],
+            $form['draw_points'],
+            $form['nr_points'],
+            $form['qualify_count'],
             $_SESSION['user_id']
         ]);
 
@@ -444,6 +483,16 @@ require_once '../includes/header.php';
         border-color: #6366f1;
         box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.1);
         background-color: #fff;
+    }
+
+    .was-validated .input-group:has(:invalid) ~ .invalid-feedback {
+        display: block;
+    }
+
+    .was-validated .input-group:has(:invalid) .form-control,
+    .was-validated .input-group:has(:invalid) .form-select,
+    .was-validated .input-group:has(:invalid) .input-group-text {
+        border-color: #dc3545;
     }
 
     .section-title {
@@ -642,31 +691,51 @@ require_once '../includes/header.php';
                             <form id="createPointTableForm" method="POST" action="" class="needs-validation" novalidate>
                             
                                 <div class="row g-4 mb-4">
-                                    <div class="col-md-6">
-                                        <label class="form-label">Point Table Name <span class="text-danger">*</span></label>
+                                    <div class="col-md-4">
+                                        <label class="form-label" for="tableNameInput">Point Table Name <span class="text-danger">*</span></label>
                                         <div class="input-group">
                                             <span class="input-group-text bg-white border-end-0 rounded-start-4">
                                                 <i class="fas fa-signature text-muted"></i>
                                             </span>
-                                            <input type="text" class="form-control border-start-0 rounded-end-4" name="table_name" required placeholder="e.g., Group A, Group B, Super 8">
+                                            <input type="text" class="form-control border-start-0 rounded-end-4" id="tableNameInput" name="table_name"
+                                                value="<?= htmlspecialchars($form['table_name']) ?>"
+                                                required placeholder="e.g., Group A, Group B, Super 8">
                                         </div>
                                         <div class="invalid-feedback">Please provide a point table name.</div>
                                     </div>
-                                    <div class="col-md-6">
-                                        <label class="form-label">Tournament (Optional)</label>
+                                    <div class="col-md-4">
+                                        <label class="form-label" for="tableTypeSelect">Point Table Type <span class="text-danger">*</span></label>
+                                        <div class="input-group">
+                                            <span class="input-group-text bg-white border-end-0 rounded-start-4">
+                                                <i class="fas fa-layer-group text-muted"></i>
+                                            </span>
+                                            <select class="form-select border-start-0 rounded-end-4" id="tableTypeSelect" name="table_type" required>
+                                                <option value="">Select Type</option>
+                                                <?php foreach (POINT_TABLE_TYPES as $ptType): ?>
+                                                    <option value="<?= htmlspecialchars($ptType) ?>" <?= $form['table_type'] === $ptType ? 'selected' : '' ?>>
+                                                        <?= htmlspecialchars($ptType) ?>
+                                                    </option>
+                                                <?php endforeach; ?>
+                                            </select>
+                                        </div>
+                                        <div class="invalid-feedback">Please select a point table type.</div>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label" for="tournamentSelect">Select Tournament <span class="text-danger">*</span></label>
                                         <div class="input-group">
                                             <span class="input-group-text bg-white border-end-0 rounded-start-4">
                                                 <i class="fas fa-trophy text-muted"></i>
                                             </span>
-                                            <select class="form-select border-start-0 rounded-end-4" name="tournament_id">
+                                            <select class="form-select border-start-0 rounded-end-4" id="tournamentSelect" name="tournament_id" required>
                                                 <option value="">Select Tournament</option>
                                                 <?php foreach ($tournaments as $tournament): ?>
-                                                        <option value="<?= $tournament['id'] ?>">
+                                                        <option value="<?= (int) $tournament['id'] ?>" <?= (string) $form['tournament_id'] === (string) $tournament['id'] ? 'selected' : '' ?>>
                                                             <?= htmlspecialchars($tournament['tournament_name']) ?>
                                                         </option>
                                                 <?php endforeach; ?>
                                             </select>
                                         </div>
+                                        <div class="invalid-feedback">Please select a tournament.</div>
                                     </div>
                                 </div>
 
