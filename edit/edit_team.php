@@ -1,6 +1,15 @@
 <?php
 require_once '../includes/db.php';
+require_once '../includes/tournament_helpers.php';
 require_login();
+ensureTournamentSchema($pdo);
+
+try {
+    $pdo->exec("ALTER TABLE teams ADD COLUMN team_logo_url VARCHAR(255) DEFAULT NULL");
+} catch (PDOException $e) {}
+try {
+    $pdo->exec("ALTER TABLE teams ADD COLUMN team_logo_public_id VARCHAR(100) DEFAULT NULL");
+} catch (PDOException $e) {}
 if (!isset($_GET['id']) || !is_numeric($_GET['id'])) {
     header("Location: ../NavBarList/teams.php");
     exit();
@@ -131,9 +140,20 @@ try {
 
 // Fetch all tournaments for dropdown
 $all_tournaments = [];
+$selected_tournament_year = '';
 try {
-    $stmt = $pdo->query("SELECT id, tournament_name FROM tournaments ORDER BY tournament_name ASC");
+    $stmt = $pdo->query("SELECT id, tournament_name, tournament_year, start_date FROM tournaments ORDER BY tournament_name ASC");
     $all_tournaments = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    foreach ($all_tournaments as &$tRow) {
+        $yr = !empty($tRow['tournament_year'])
+            ? (int) $tRow['tournament_year']
+            : (!empty($tRow['start_date']) ? (int) date('Y', strtotime($tRow['start_date'])) : 0);
+        $tRow['effective_year'] = $yr;
+        if (!empty($team['tournament_id']) && (int) $team['tournament_id'] === (int) $tRow['id'] && $yr > 0) {
+            $selected_tournament_year = (string) $yr;
+        }
+    }
+    unset($tRow);
 } catch (PDOException $e) {
     // Handle error
 }
@@ -370,6 +390,17 @@ require_once '../includes/header.php';
         border-color: #6366f1;
         box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.1);
         background-color: #fff;
+    }
+
+    .tournament-year-readonly,
+    .tournament-year-readonly:focus {
+        background-color: #f8fafc !important;
+        border-color: #e5e7eb !important;
+        color: #1e293b;
+        font-weight: 600;
+        cursor: not-allowed;
+        box-shadow: none !important;
+        user-select: none;
     }
 
     .section-title {
@@ -623,20 +654,39 @@ require_once '../includes/header.php';
                                     </div>
 
                                     <div class="col-md-6">
-                                        <label class="form-label">Select Tournament</label>
+                                        <label class="form-label" for="tournamentSelect">Select Tournament</label>
                                         <div class="input-group">
                                             <span class="input-group-text bg-white border-end-0 rounded-start-4">
                                                 <i class="fas fa-trophy text-muted"></i>
                                             </span>
-                                            <select name="tournament_id"
+                                            <select name="tournament_id" id="tournamentSelect"
                                                 class="form-select border-start-0 rounded-end-4">
-                                                <option value="">No Tournament</option>
-                                                <?php foreach ($all_tournaments as $t): ?>
-                                                    <option value="<?= $t['id'] ?>" <?= $team['tournament_id'] == $t['id'] ? 'selected' : '' ?>>
+                                                <option value="" data-year="">No Tournament</option>
+                                                <?php foreach ($all_tournaments as $t):
+                                                    $tYear = (int) ($t['effective_year'] ?? 0);
+                                                ?>
+                                                    <option value="<?= (int) $t['id'] ?>"
+                                                        data-year="<?= $tYear > 0 ? $tYear : '' ?>"
+                                                        <?= $team['tournament_id'] == $t['id'] ? 'selected' : '' ?>>
                                                         <?= htmlspecialchars($t['tournament_name']) ?>
                                                     </option>
                                                 <?php endforeach; ?>
                                             </select>
+                                        </div>
+                                    </div>
+
+                                    <div class="col-md-6">
+                                        <label class="form-label" for="tournamentYearDisplay">Tournament Year</label>
+                                        <div class="input-group">
+                                            <span class="input-group-text bg-light border-end-0 rounded-start-4">
+                                                <i class="fas fa-calendar-alt text-muted"></i>
+                                            </span>
+                                            <input type="text"
+                                                class="form-control border-start-0 rounded-end-4 tournament-year-readonly"
+                                                id="tournamentYearDisplay" name="tournament_year"
+                                                value="<?= htmlspecialchars($selected_tournament_year) ?>"
+                                                placeholder="Select a tournament" readonly tabindex="-1"
+                                                aria-readonly="true">
                                         </div>
                                     </div>
                                 </div>
@@ -805,19 +855,48 @@ require_once '../includes/header.php';
     const selectedPlayers = new Set(<?= json_encode(array_map('strval', $current_player_ids)) ?>);
     // Merge current and available for the JS source of truth
     const availablePlayers = <?= json_encode($available_players) ?>;
+    const emptyStateMarkup = `
+        <div class="text-center text-muted py-5" id="emptyState">
+            <i class="fas fa-arrow-left mb-2 opacity-50"></i>
+            <p class="small">Select players from the list</p>
+        </div>
+    `;
+
+    // Auto-fill non-typeable Tournament Year based on selected tournament
+    (function () {
+        const tournamentSelect = document.getElementById('tournamentSelect');
+        const yearDisplay = document.getElementById('tournamentYearDisplay');
+        if (!tournamentSelect || !yearDisplay) return;
+
+        function syncTournamentYear() {
+            const selectedOpt = tournamentSelect.options[tournamentSelect.selectedIndex];
+            const yr = selectedOpt ? (selectedOpt.getAttribute('data-year') || '') : '';
+            yearDisplay.value = yr;
+        }
+
+        ['keydown', 'beforeinput', 'paste', 'drop'].forEach((evt) => {
+            yearDisplay.addEventListener(evt, (e) => e.preventDefault());
+        });
+
+        tournamentSelect.addEventListener('change', syncTournamentYear);
+        syncTournamentYear();
+    })();
 
     function updateSelectedCount() {
-        document.getElementById('selectedCount').textContent = selectedPlayers.size;
-        document.getElementById('selectedPlayersInput').value = Array.from(selectedPlayers).join(',');
+        const selectedCountEl = document.getElementById('selectedCount');
+        const selectedPlayersInput = document.getElementById('selectedPlayersInput');
+        if (selectedCountEl) selectedCountEl.textContent = selectedPlayers.size;
+        if (selectedPlayersInput) selectedPlayersInput.value = Array.from(selectedPlayers).join(',');
     }
 
     function updateCaptainOptions() {
         const captainSelect = document.getElementById('captainSelect');
         const viceCaptainSelect = document.getElementById('viceCaptainSelect');
+        if (!captainSelect || !viceCaptainSelect) return;
 
         // Get current selections
-        const currentCaptain = captainSelect.value;
-        const currentVice = viceCaptainSelect.value;
+        const currentCaptain = String(captainSelect.value || '');
+        const currentVice = String(viceCaptainSelect.value || '');
 
         // Clear options
         captainSelect.innerHTML = '<option value="">Select Captain</option>';
@@ -825,26 +904,23 @@ require_once '../includes/header.php';
 
         // Add selected players as options
         selectedPlayers.forEach(playerId => {
-            const player = availablePlayers.find(p => p.id == playerId);
+            const pid = String(playerId);
+            const player = availablePlayers.find(p => String(p.id) === pid);
             if (player) {
-                // Add to captain if not selected as vice
-                if (playerId != currentVice) {
-                    const option1 = new Option(player.name, playerId);
-                    captainSelect.add(option1);
+                if (pid !== currentVice) {
+                    captainSelect.add(new Option(player.name, pid));
                 }
-                // Add to vice if not selected as captain
-                if (playerId != currentCaptain) {
-                    const option2 = new Option(player.name, playerId);
-                    viceCaptainSelect.add(option2);
+                if (pid !== currentCaptain) {
+                    viceCaptainSelect.add(new Option(player.name, pid));
                 }
             }
         });
 
         // Restore selections if still valid
-        if (currentCaptain && captainSelect.querySelector(`option[value="${currentCaptain}"]`)) {
+        if (currentCaptain && Array.from(captainSelect.options).some(opt => opt.value === currentCaptain)) {
             captainSelect.value = currentCaptain;
         }
-        if (currentVice && viceCaptainSelect.querySelector(`option[value="${currentVice}"]`)) {
+        if (currentVice && Array.from(viceCaptainSelect.options).some(opt => opt.value === currentVice)) {
             viceCaptainSelect.value = currentVice;
         }
 
@@ -855,47 +931,41 @@ require_once '../includes/header.php';
 
     function initSelectedState() {
         selectedPlayers.forEach(playerId => {
-            const element = document.querySelector(`.player-item[data-player-id="${playerId}"]`);
+            const normalizedId = String(playerId);
+            const element = document.querySelector(`#availablePlayers .player-item[data-player-id="${CSS.escape(normalizedId)}"]`);
             if (element) {
                 element.classList.add('selected');
                 const button = element.querySelector('button');
-                const icon = button.querySelector('i');
-
-                button.className = 'btn btn-sm btn-success rounded-circle shadow-sm';
-                icon.className = 'fas fa-check text-white';
+                const icon = button ? button.querySelector('i') : null;
+                if (button) button.className = 'btn btn-sm btn-success rounded-circle shadow-sm';
+                if (icon) icon.className = 'fas fa-check text-white';
             }
         });
-        // Render the right-hand column
         updateSelectedList();
     }
 
     function selectPlayer(element) {
-        const playerId = element.getAttribute('data-player-id');
+        const playerId = String(element.getAttribute('data-player-id') || '');
+        if (!playerId) return;
+
         const button = element.querySelector('button');
-        const icon = button.querySelector('i');
+        const icon = button ? button.querySelector('i') : null;
 
         if (selectedPlayers.has(playerId)) {
-            // Remove from selected
             selectedPlayers.delete(playerId);
             element.classList.remove('selected');
-
-            // Reset button/icon state
-            button.className = 'btn btn-sm btn-light rounded-circle shadow-sm';
-            icon.className = 'fas fa-plus text-primary';
+            if (button) button.className = 'btn btn-sm btn-light rounded-circle shadow-sm';
+            if (icon) icon.className = 'fas fa-plus text-primary';
         } else {
-            // Check max players
             if (selectedPlayers.size >= 15) {
                 alert('Maximum 15 players allowed per team');
                 return;
             }
 
-            // Add to selected
             selectedPlayers.add(playerId);
             element.classList.add('selected');
-
-            // Update button/icon state to show selected
-            button.className = 'btn btn-sm btn-success rounded-circle shadow-sm';
-            icon.className = 'fas fa-check text-white';
+            if (button) button.className = 'btn btn-sm btn-success rounded-circle shadow-sm';
+            if (icon) icon.className = 'fas fa-check text-white';
         }
 
         updateSelectedCount();
@@ -904,86 +974,106 @@ require_once '../includes/header.php';
         filterPlayers();
     }
 
+    function appendLeadershipBadge(container, playerId) {
+        const captainId = String(document.getElementById('captainSelect')?.value || '');
+        const viceCaptainId = String(document.getElementById('viceCaptainSelect')?.value || '');
+        const pid = String(playerId);
+
+        if (pid === captainId && captainId !== '') {
+            const b = document.createElement('span');
+            b.className = 'badge bg-warning text-dark ms-1';
+            b.textContent = 'C';
+            container.appendChild(b);
+        } else if (pid === viceCaptainId && viceCaptainId !== '') {
+            const b = document.createElement('span');
+            b.className = 'badge bg-info text-white ms-1';
+            b.textContent = 'VC';
+            container.appendChild(b);
+        }
+    }
+
     function updateSelectedList() {
         const selectedDiv = document.getElementById('selectedPlayers');
-        const emptyState = document.getElementById('emptyState');
+        if (!selectedDiv) return;
 
-        // Clear list but keep empty state element reference (it's hidden/shown)
-        // Actually simpler to just rebuild innerHTML but re-append emptyState if needed or just toggle it.
-        // Let's just clear and rebuild.
         selectedDiv.innerHTML = '';
 
         if (selectedPlayers.size === 0) {
-            if (emptyState) {
-                emptyState.style.display = 'block';
-                selectedDiv.appendChild(emptyState);
-            } else {
-                // Re-create empty state if it was lost
-                selectedDiv.innerHTML = `
-                <div class="text-center text-muted py-5" id="emptyState">
-                    <i class="fas fa-arrow-left mb-2 opacity-50"></i>
-                    <p class="small">Select players from the list</p>
-                </div>`;
-            }
+            selectedDiv.innerHTML = emptyStateMarkup;
             return;
         }
 
-        // Append empty state but hide it, to keep it in DOM if we want
-        if (emptyState) {
-            emptyState.style.display = 'none';
-            selectedDiv.appendChild(emptyState);
-        }
-
         selectedPlayers.forEach(playerId => {
-            const player = availablePlayers.find(p => p.id == playerId);
-            if (player) {
-                const div = document.createElement('div');
-                div.className = 'player-item d-flex align-items-center bg-white border-0 shadow-sm mb-2';
-                div.style.cursor = 'default';
-                div.innerHTML = `
-                <div class="position-relative">
-                    <img src="${player.profile_image ? '../uploads/users/' + player.profile_image : '../images/default-player.jpg'}"
-                         alt="${player.name}"
-                         class="rounded-circle" width="48" height="48" style="object-fit: cover;">
-                </div>
-                <div class="ms-3 flex-grow-1">
-                    <h6 class="mb-0 fw-bold text-dark">${player.name}</h6>
-                    <span class="badge bg-light text-secondary border mt-1">
-                        ${player.playing_role}
-                    </span>
-                    ${getCaptainBadge(player.id)}
-                </div>
-                <button type="button" class="btn btn-sm btn-danger rounded-circle shadow-sm" style="width: 32px; height: 32px; padding: 0;" 
-                        onclick="removePlayer('${player.id}')">
-                    <i class="fas fa-times text-white"></i>
-                </button>
-            `;
-                selectedDiv.appendChild(div);
-            }
+            const pid = String(playerId);
+            const player = availablePlayers.find(p => String(p.id) === pid);
+            if (!player) return;
+
+            const div = document.createElement('div');
+            div.className = 'player-item d-flex align-items-center bg-white border-0 shadow-sm mb-2';
+            div.style.cursor = 'default';
+
+            const imgWrap = document.createElement('div');
+            imgWrap.className = 'position-relative';
+            const img = document.createElement('img');
+            img.src = player.profile_image
+                ? '../uploads/users/' + player.profile_image
+                : '../assets/images/default-player.png';
+            img.alt = player.name || '';
+            img.className = 'rounded-circle';
+            img.width = 48;
+            img.height = 48;
+            img.style.objectFit = 'cover';
+            imgWrap.appendChild(img);
+
+            const infoDiv = document.createElement('div');
+            infoDiv.className = 'ms-3 flex-grow-1';
+            const h6 = document.createElement('h6');
+            h6.className = 'mb-0 fw-bold text-dark';
+            h6.textContent = player.name || '';
+            const roleSpan = document.createElement('span');
+            roleSpan.className = 'badge bg-light text-secondary border mt-1';
+            roleSpan.textContent = player.playing_role || '';
+            infoDiv.appendChild(h6);
+            infoDiv.appendChild(roleSpan);
+            appendLeadershipBadge(infoDiv, pid);
+
+            const removeBtn = document.createElement('button');
+            removeBtn.type = 'button';
+            removeBtn.className = 'btn btn-sm btn-danger rounded-circle shadow-sm';
+            removeBtn.style.width = '32px';
+            removeBtn.style.height = '32px';
+            removeBtn.style.padding = '0';
+            removeBtn.setAttribute('aria-label', 'Remove player');
+            removeBtn.innerHTML = '<i class="fas fa-times text-white"></i>';
+            removeBtn.addEventListener('click', function (e) {
+                e.stopPropagation();
+                removePlayer(pid);
+            });
+
+            div.appendChild(imgWrap);
+            div.appendChild(infoDiv);
+            div.appendChild(removeBtn);
+            selectedDiv.appendChild(div);
         });
     }
 
-    function getCaptainBadge(playerId) {
-        const captainId = document.getElementById('captainSelect').value;
-        const viceCaptainId = document.getElementById('viceCaptainSelect').value;
-
-        if (playerId == captainId) return '<span class="badge bg-warning text-dark ms-1">C</span>';
-        if (playerId == viceCaptainId) return '<span class="badge bg-info text-white ms-1">VC</span>';
-        return '';
-    }
-
     function removePlayer(playerId) {
-        const availableItem = document.querySelector(`.player-item[data-player-id="${playerId}"]`);
+        const normalizedId = String(playerId);
+        selectedPlayers.delete(normalizedId);
+
+        const availableItem = document.querySelector(`#availablePlayers .player-item[data-player-id="${CSS.escape(normalizedId)}"]`);
         if (availableItem) {
-            selectPlayer(availableItem);
-        } else {
-            // Fallback
-            selectedPlayers.delete(playerId);
-            updateSelectedCount();
-            updateSelectedList();
-            updateCaptainOptions();
-            filterPlayers();
+            availableItem.classList.remove('selected');
+            const button = availableItem.querySelector('button');
+            const icon = button ? button.querySelector('i') : null;
+            if (button) button.className = 'btn btn-sm btn-light rounded-circle shadow-sm';
+            if (icon) icon.className = 'fas fa-plus text-primary';
         }
+
+        updateSelectedCount();
+        updateSelectedList();
+        updateCaptainOptions();
+        filterPlayers();
     }
 
     let searchTimeout;
@@ -994,13 +1084,17 @@ require_once '../includes/header.php';
     }
 
     function filterPlayers() {
-        const searchTerm = document.getElementById('searchPlayers').value.toLowerCase().trim();
+        const searchInput = document.getElementById('searchPlayers');
+        const availableCountEl = document.getElementById('availableCount');
+        if (!searchInput || !availableCountEl) return;
+
+        const searchTerm = searchInput.value.toLowerCase().trim();
         const players = document.querySelectorAll('#availablePlayers .player-item');
 
         if (searchTerm === '') {
             let availableCount = 0;
             players.forEach(player => {
-                const playerId = player.getAttribute('data-player-id');
+                const playerId = String(player.getAttribute('data-player-id') || '');
                 const isSelected = selectedPlayers.has(playerId);
                 if (isSelected) {
                     player.classList.add('d-none');
@@ -1009,13 +1103,13 @@ require_once '../includes/header.php';
                     availableCount++;
                 }
             });
-            document.getElementById('availableCount').textContent = availableCount;
+            availableCountEl.textContent = availableCount;
             return;
         }
 
         let availableCount = 0;
         players.forEach(player => {
-            const playerId = player.getAttribute('data-player-id');
+            const playerId = String(player.getAttribute('data-player-id') || '');
             const nameEl = player.querySelector('h6');
             const roleEl = player.querySelector('.badge');
 
@@ -1024,9 +1118,6 @@ require_once '../includes/header.php';
 
             const isSelected = selectedPlayers.has(playerId);
             const matchesSearch = playerName.includes(searchTerm) || playingRole.includes(searchTerm);
-
-            // Hide if selected (move to right column) OR doesn't match search
-            // Search filtering should work independently from player selection visibility
             const shouldShow = matchesSearch && !isSelected;
 
             if (shouldShow) {
@@ -1037,8 +1128,7 @@ require_once '../includes/header.php';
             }
         });
 
-        // Update available count in header
-        document.getElementById('availableCount').textContent = availableCount;
+        availableCountEl.textContent = availableCount;
     }
 
 
@@ -1125,8 +1215,12 @@ require_once '../includes/header.php';
     });
 
     // Update captain options when selections change
-    document.getElementById('captainSelect').addEventListener('change', updateCaptainOptions);
-    document.getElementById('viceCaptainSelect').addEventListener('change', updateCaptainOptions);
+    const syncLeadershipChange = () => {
+        updateCaptainOptions();
+        updateSelectedList();
+    };
+    document.getElementById('captainSelect')?.addEventListener('change', syncLeadershipChange);
+    document.getElementById('viceCaptainSelect')?.addEventListener('change', syncLeadershipChange);
 
     // Form submission
     document.getElementById('editTeamForm').addEventListener('submit', function (e) {
