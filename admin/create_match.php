@@ -2,6 +2,7 @@
 require_once '../includes/db.php';
 require_once '../includes/onesignal_utils.php';
 require_once '../includes/html2image_utils.php';
+require_once '../includes/match_helpers.php';
 
 
 if (class_exists('Cloudinary\Configuration\Configuration')) {
@@ -18,6 +19,7 @@ if (class_exists('Cloudinary\Configuration\Configuration')) {
 }
 
 require_login();
+ensureMatchSchema($pdo);
 
 /**
  * Generates a premium match banner from HTML/CSS using an external API
@@ -259,14 +261,9 @@ try {
     // Handle error
 }
 
-// Fetch tournaments
-$tournaments = [];
-try {
-    $stmt = $pdo->query("SELECT id, tournament_name FROM tournaments ORDER BY tournament_name");
-    $tournaments = $stmt->fetchAll(PDO::FETCH_ASSOC);
-} catch (PDOException $e) {
-    // Handle error
-}
+// Fetch tournaments and point tables (point tables filtered dynamically on tournament selection)
+$tournaments = fetchMatchFormTournaments($pdo);
+$point_tables = fetchMatchFormPointTables($pdo);
 
 // Handle form submission
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -290,10 +287,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             throw new Exception("Match date and time cannot be in the past.");
         }
 
+        // Resolve tournament, optional point table (must belong to selected tournament), and match_type
+        $selection = validateAndResolveMatchSelection(
+            $pdo,
+            $_POST['tournament_id'] ?? null,
+            $_POST['point_table_id'] ?? null
+        );
+        $tournament_id = $selection['tournament_id'];
+        $point_table_id = $selection['point_table_id'];
+        $match_type = $selection['match_type'];
+
         // Generate unique match code
         $match_date = $_POST['match_date'];
         $date_part = date('ymd', strtotime($match_date)); // YYMMDD format
-        $match_type_short = strtoupper(substr($_POST['match_type'] ?? 'League', 0, 1)); // L for League, Q for Quarter, etc.
+        $match_type_short = strtoupper(substr($match_type ?: 'League', 0, 1)); // L for League, Q for Quarter, etc.
 
         // Generate unique code
         $match_code = '';
@@ -317,8 +324,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $stmt = $pdo->prepare("
             INSERT INTO matches (
                 match_code, team1_id, team2_id, match_date, match_time, venue, match_type, 
-                overs, tournament_id, status, created_by
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'upcoming', ?)
+                overs, tournament_id, point_table_id, status, created_by
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'upcoming', ?)
         ");
 
         $stmt->execute([
@@ -328,9 +335,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $_POST['match_date'],
             $_POST['match_time'],
             trim($_POST['venue']),
-            $_POST['match_type'] ?? 'League',
+            $match_type,
             (int) ($_POST['overs'] ?? 20),
-            $_POST['tournament_id'] ? (int) $_POST['tournament_id'] : null,
+            $tournament_id,
+            $point_table_id,
             $_SESSION['user_id']
         ]);
 
@@ -363,12 +371,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $match_date_fmt = date('d M, Y', strtotime($_POST['match_date']));
             $match_time_fmt = date('h:i A', strtotime($_POST['match_time']));
             $match_venue = trim($_POST['venue']);
-            $match_type = $_POST['match_type'] ?? 'League';
             $match_overs = (int) ($_POST['overs'] ?? 20);
 
             // Fetch Tournament Data
             $cloud_name = $_ENV['CLOUDINARY_CLOUD_NAME'] ?? "";
-            $tournament_id = $_POST['tournament_id'] ?? null;
             $tournament_name = "Tournament";
             $tournament_logo_url = "";
             if ($tournament_id) {
@@ -489,6 +495,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
+$matchLogistics = [
+    'match_date' => $_POST['match_date'] ?? '',
+    'match_time' => $_POST['match_time'] ?? '',
+    'venue' => $_POST['venue'] ?? '',
+    'tournament_id' => $_POST['tournament_id'] ?? '',
+    'point_table_id' => $_POST['point_table_id'] ?? '',
+];
+
 $page_title = "Create Match";
 require_once '../includes/header.php';
 ?>
@@ -579,6 +593,13 @@ require_once '../includes/header.php';
         border-color: var(--primary);
         box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.1);
         outline: none;
+    }
+
+    .form-select:disabled {
+        background-color: #f1f5f9;
+        color: #94a3b8;
+        cursor: not-allowed;
+        opacity: 0.85;
     }
 
     /* Team Select & Preview */
@@ -821,45 +842,7 @@ require_once '../includes/header.php';
                                 </div>
                             </div>
 
-                            <!-- Match Details Section -->
-                            <div class="section-title">
-                                <i class="fas fa-info-circle"></i> Match Logistics
-                            </div>
-
-                            <div class="row g-4 mb-4">
-                                <div class="col-md-6">
-                                    <label class="form-label">Date <span class="text-danger">*</span></label>
-                                    <input type="date" class="form-control" name="match_date" required>
-                                    <div class="invalid-feedback">Required</div>
-                                </div>
-                                <div class="col-md-6">
-                                    <label class="form-label">Time <span class="text-danger">*</span></label>
-                                    <input type="time" class="form-control" name="match_time" required>
-                                    <div class="invalid-feedback">Required</div>
-                                </div>
-                                <div class="col-md-6">
-                                    <label class="form-label">Venue <span class="text-danger">*</span></label>
-                                    <div class="input-group">
-                                        <span class="input-group-text bg-white border-end-0"
-                                            style="border-radius: 12px 0 0 12px; border: 2px solid var(--input-border);">
-                                            <i class="fas fa-map-marker-alt text-muted"></i>
-                                        </span>
-                                        <input type="text" class="form-control border-start-0 ps-0" name="venue" required
-                                            placeholder="Stadium / Ground Name" style="border-radius: 0 12px 12px 0;">
-                                    </div>
-                                    <div class="invalid-feedback">Please provide a venue.</div>
-                                </div>
-                                <div class="col-md-6">
-                                    <label class="form-label">Format / Type</label>
-                                    <select class="form-select" name="match_type">
-                                        <option value="League">League Match</option>
-                                        <option value="Quarter Final">Quarter Final</option>
-                                        <option value="Semi Final">Semi Final</option>
-                                        <option value="Final">Final</option>
-                                        <option value="Friendly">Friendly</option>
-                                    </select>
-                                </div>
-                            </div>
+                            <?php include '../includes/match_logistics_fields.php'; ?>
 
                             <!-- Configuration Section -->
                             <div class="section-title">
@@ -867,7 +850,7 @@ require_once '../includes/header.php';
                             </div>
 
                             <div class="row g-4 mb-5">
-                                <div class="col-lg-6">
+                                <div class="col-12">
                                     <label class="form-label">Overs per Innings</label>
                                     <div class="p-3 bg-white border rounded-4">
                                         <div class="d-flex flex-wrap gap-2 align-items-center">
@@ -919,17 +902,6 @@ require_once '../includes/header.php';
                                         </div>
                                     </div>
                                 </div>
-                                <div class="col-lg-6">
-                                    <label class="form-label">Tournament Series</label>
-                                    <select class="form-select" name="tournament_id">
-                                        <option value="">Independent Match (Friendly)</option>
-                                        <?php foreach ($tournaments as $tournament): ?>
-                                            <option value="<?= $tournament['id'] ?>">
-                                                <?= htmlspecialchars($tournament['tournament_name']) ?>
-                                            </option>
-                                        <?php endforeach; ?>
-                                    </select>
-                                </div>
                             </div>
 
                             <!-- Actions -->
@@ -957,8 +929,18 @@ require_once '../includes/header.php';
     }
 </style>
 
+<script src="../assets/js/match_form.js"></script>
 <script>
     const teams = <?= json_encode($teams) ?>;
+    const pointTables = <?= json_encode($point_tables) ?>;
+
+    initMatchTournamentPointTableFilter({
+        tournamentSelectId: 'tournamentSelect',
+        pointTableSelectId: 'pointTableSelect',
+        hintId: 'pointTableFilterHint',
+        pointTables: pointTables,
+        initialPointTableId: <?= json_encode((string) ($matchLogistics['point_table_id'] ?? '')) ?>
+    });
 
     // Logic for Custom Overs Selection
     document.addEventListener('DOMContentLoaded', function () {
