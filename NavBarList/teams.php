@@ -1,6 +1,9 @@
 <?php
 require_once '../includes/db.php';
+require_once '../includes/tournament_helpers.php';
 // Public access - no login required
+
+ensureTournamentSchema($pdo);
 
 if (file_exists(__DIR__ . '/../vendor/autoload.php')) {
     require_once __DIR__ . '/../vendor/autoload.php';
@@ -102,11 +105,14 @@ if (isset($_GET['delete']) && is_numeric($_GET['delete'])) {
         }
 
         // Redirect with success message
-        $redirect_url = "teams.php?deleted=1";
+        $redirect_params = ['deleted' => 1];
         if (isset($_GET['tournament_id']) && is_numeric($_GET['tournament_id'])) {
-            $redirect_url .= "&tournament_id=" . (int) $_GET['tournament_id'];
+            $redirect_params['tournament_id'] = (int) $_GET['tournament_id'];
         }
-        header("Location: " . $redirect_url);
+        if (isset($_GET['year']) && ctype_digit((string) $_GET['year'])) {
+            $redirect_params['year'] = (int) $_GET['year'];
+        }
+        header("Location: teams.php?" . http_build_query($redirect_params));
         exit();
     } catch (PDOException $e) {
         if ($pdo->inTransaction()) {
@@ -124,17 +130,61 @@ if (isset($_GET['deleted'])) {
     $success_message = 'Team updated successfully!';
 }
 
-// Fetch tournaments for filter
+// Fetch tournaments and existing years for filters
 $tournaments = [];
+$available_years_map = [];
 try {
-    $stmt = $pdo->query("SELECT id, tournament_name FROM tournaments ORDER BY tournament_name ASC");
-    $tournaments = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    $stmt = $pdo->query("
+        SELECT id, tournament_name, tournament_year, start_date
+        FROM tournaments
+        ORDER BY COALESCE(NULLIF(tournament_year, 0), YEAR(start_date)) DESC, tournament_name ASC
+    ");
+    while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+        $effective_year = 0;
+        if (!empty($row['tournament_year'])) {
+            $effective_year = (int) $row['tournament_year'];
+        } elseif (!empty($row['start_date'])) {
+            $ts = strtotime($row['start_date']);
+            if ($ts !== false) {
+                $effective_year = (int) date('Y', $ts);
+            }
+        }
+        $row['effective_year'] = $effective_year;
+        if ($effective_year > 0) {
+            $available_years_map[$effective_year] = true;
+        }
+        $tournaments[] = $row;
+    }
 } catch (PDOException $e) {
     // Handle error
 }
 
-// Handle tournament filter
+$available_years = array_keys($available_years_map);
+rsort($available_years, SORT_NUMERIC);
+
+// Handle year & tournament filters
+$requested_year = isset($_GET['year']) && ctype_digit((string) $_GET['year']) ? (int) $_GET['year'] : 0;
+$selected_year = ($requested_year > 0 && isset($available_years_map[$requested_year])) ? $requested_year : 0;
 $tournament_id = isset($_GET['tournament_id']) && is_numeric($_GET['tournament_id']) ? (int) $_GET['tournament_id'] : null;
+
+if ($selected_year > 0 && $tournament_id) {
+    $matchesYear = false;
+    foreach ($tournaments as $t) {
+        if ((int) $t['id'] === $tournament_id && (int) $t['effective_year'] === $selected_year) {
+            $matchesYear = true;
+            break;
+        }
+    }
+    if (!$matchesYear) {
+        $tournament_id = null;
+    }
+}
+
+$filtered_tournament_options = $selected_year > 0
+    ? array_values(array_filter($tournaments, static function ($t) use ($selected_year) {
+        return (int) ($t['effective_year'] ?? 0) === $selected_year;
+    }))
+    : $tournaments;
 
 // Fetch teams with captain and vice captain info
 $teams = [];
@@ -151,6 +201,7 @@ try {
                (SELECT COUNT(*) FROM matches m WHERE (m.team1_id = t.id OR m.team2_id = t.id) AND m.status = 'upcoming') as upcoming_matches,
                (SELECT COUNT(*) FROM team_players tp2 WHERE tp2.team_id = t.id AND tp2.player_id = ?) as is_member
         FROM teams t
+        LEFT JOIN tournaments tr ON t.tournament_id = tr.id
         LEFT JOIN users p1 ON t.captain_id = p1.id
         LEFT JOIN users p2 ON t.vice_captain_id = p2.id
         LEFT JOIN team_players tp ON t.id = tp.team_id
@@ -162,6 +213,11 @@ try {
     if ($tournament_id) {
         $query .= " AND t.tournament_id = ?";
         $params[] = $tournament_id;
+    }
+
+    if ($selected_year > 0) {
+        $query .= " AND COALESCE(NULLIF(tr.tournament_year, 0), YEAR(tr.start_date)) = ?";
+        $params[] = $selected_year;
     }
 
     $query .= " GROUP BY t.id ORDER BY t.team_name ASC";
@@ -190,37 +246,51 @@ require_once '../includes/header.php';
     <div class="container-fluid py-4" style="max-width: 1600px;">
 
         <!-- Header Section -->
-        <div class="d-flex flex-column flex-md-row justify-content-between align-items-center mb-4 gap-3">
-            <h2 class="page-title text-dark m-0">
+        <div id="teamsHeaderBar" class="teams-header-bar mb-4">
+            <h2 class="page-title teams-page-title text-dark fw-bold m-0">
                 <i class="fas fa-shield-alt me-2 text-primary"></i>Teams Directory
             </h2>
-            <div class="d-flex flex-column flex-lg-row gap-2 w-100 w-lg-auto align-items-center">
-                <div class="tournament-filter position-relative" style="min-width: 250px;">
-                    <i class="fas fa-filter text-muted position-absolute"
-                        style="left: 15px; top: 50%; transform: translateY(-50%); z-index: 5;"></i>
-                    <select name="tournament_id" id="tournament_id"
-                        class="form-select ps-5 rounded-pill shadow-sm border-0"
-                        onchange="window.location.href='teams.php?tournament_id=' + this.value">
-                        <option value="">All Tournaments</option>
-                        <?php foreach ($tournaments as $t): ?>
-                            <option value="<?= $t['id'] ?>" <?= $tournament_id == $t['id'] ? 'selected' : '' ?>>
-                                <?= htmlspecialchars($t['tournament_name']) ?>
-                            </option>
-                        <?php endforeach; ?>
-                    </select>
+            <div class="teams-header-controls">
+                <div class="teams-filters-row">
+                    <div class="tournament-filter teams-filter-tournament position-relative">
+                        <i class="fas fa-filter text-muted teams-filter-icon" aria-hidden="true"></i>
+                        <select name="tournament_id" id="tournament_id"
+                            class="form-select teams-filter-select rounded-pill shadow-sm border-0"
+                            aria-label="Filter teams by tournament">
+                            <option value="">All Tournaments</option>
+                            <?php foreach ($filtered_tournament_options as $t): ?>
+                                <option value="<?= (int) $t['id'] ?>"
+                                    data-year="<?= (int) ($t['effective_year'] ?? 0) ?>"
+                                    <?= $tournament_id == $t['id'] ? 'selected' : '' ?>>
+                                    <?= htmlspecialchars($t['tournament_name']) ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="year-filter teams-filter-year position-relative">
+                        <i class="fas fa-calendar-alt text-muted teams-filter-icon" aria-hidden="true"></i>
+                        <select name="year" id="yearFilter"
+                            class="form-select teams-filter-select rounded-pill shadow-sm border-0"
+                            aria-label="Filter teams by year">
+                            <option value=""<?= $selected_year === 0 ? ' selected' : '' ?>>All Years</option>
+                            <?php foreach ($available_years as $yr): ?>
+                                <option value="<?= (int) $yr ?>"<?= $selected_year === (int) $yr ? ' selected' : '' ?>><?= (int) $yr ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
                 </div>
                 <?php if (isset($_SESSION['role']) && $_SESSION['role'] == 'admin'): ?>
-                    <div class="d-flex flex-row gap-2 w-100 w-lg-auto justify-content-center">
+                    <div class="teams-action-buttons">
                         <a href="team_request.php"
-                            class="btn btn-outline-primary rounded-pill px-3 flex-fill d-flex align-items-center justify-content-center shadow-sm position-relative small">
-                            <i class="fas fa-list-check me-2"></i>Requests
+                            class="btn btn-outline-primary rounded-pill shadow-sm position-relative teams-action-btn teams-requests-btn">
+                            <i class="fas fa-list-check me-1"></i>Requests
                             <span id="request-badge" class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger <?= $pending_count > 0 ? '' : 'd-none' ?>">
                                 <?= $pending_count ?>
                             </span>
                         </a>
                         <a href="../admin/create_team.php"
-                            class="btn btn-primary rounded-pill px-3 flex-fill d-flex align-items-center justify-content-center shadow-sm small">
-                            <i class="fas fa-plus me-2"></i>Create
+                            class="btn btn-primary rounded-pill shadow-sm teams-action-btn teams-create-btn">
+                            <i class="fas fa-plus me-1"></i>Create
                         </a>
                     </div>
                 <?php endif; ?>
@@ -271,7 +341,7 @@ require_once '../includes/header.php';
                     </div>
                 </div>
                 <h4 class="text-muted fw-bold">No teams found</h4>
-                <p class="text-muted">There are no teams available for the selected tournament.</p>
+                <p class="text-muted">There are no teams available for the selected filter.</p>
                 <?php if (isset($_SESSION['role']) && $_SESSION['role'] == 'admin'): ?>
                     <a href="../admin/create_team.php" class="btn btn-primary mt-2">
                         Create New Team
@@ -544,9 +614,222 @@ require_once '../includes/header.php';
         cursor: pointer;
     }
 
-    @media (max-width: 576px) {
-        .page-title {
-            font-size: 1.5rem;
+    /* Header Bar & Responsive Filters */
+    .teams-header-bar {
+        display: flex;
+        flex-direction: row;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: nowrap;
+        gap: 1rem;
+    }
+
+    .teams-page-title {
+        white-space: nowrap;
+        flex-shrink: 0;
+        font-size: 1.6rem;
+        line-height: 1.25;
+    }
+
+    .teams-header-controls {
+        display: flex;
+        flex-direction: row;
+        align-items: center;
+        flex-wrap: nowrap;
+        gap: 0.65rem;
+        margin-inline-start: auto;
+        min-inline-size: 0;
+    }
+
+    .teams-filters-row {
+        display: flex;
+        flex-direction: row;
+        align-items: center;
+        flex-wrap: nowrap;
+        gap: 0.5rem;
+    }
+
+    .teams-filter-tournament {
+        width: 225px;
+        min-inline-size: 175px;
+    }
+
+    .teams-filter-year {
+        width: 132px;
+        min-inline-size: 112px;
+        flex-shrink: 0;
+    }
+
+    .teams-filter-icon {
+        position: absolute;
+        left: 14px;
+        top: 50%;
+        transform: translateY(-50%);
+        z-index: 5;
+        font-size: 0.85rem;
+        pointer-events: none;
+    }
+
+    .teams-filter-select {
+        height: 40px;
+        padding: 0.4rem 2.1rem 0.4rem 2.35rem;
+        font-size: 0.9rem;
+        font-weight: 500;
+        color: #1e293b;
+        background-color: #ffffff;
+        cursor: pointer;
+        text-overflow: ellipsis;
+    }
+
+    .teams-action-buttons {
+        display: flex;
+        flex-direction: row;
+        align-items: center;
+        flex-wrap: nowrap;
+        gap: 0.75rem;
+        flex-shrink: 0;
+    }
+
+    .teams-action-buttons .teams-action-btn {
+        height: 40px;
+        padding: 0 1.05rem;
+        font-size: 0.88rem;
+        font-weight: 600;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        white-space: nowrap;
+        line-height: 1.2;
+        border-radius: 50rem;
+    }
+
+    .teams-action-buttons .teams-requests-btn {
+        border: 1.5px solid #2563eb;
+        background: #ffffff;
+        color: #2563eb;
+    }
+
+    .teams-action-buttons .teams-requests-btn:hover {
+        background: #2563eb;
+        color: #ffffff;
+    }
+
+    #request-badge {
+        font-size: 0.65rem;
+        padding: 0.25em 0.5em;
+    }
+
+    @media (max-width: 991.98px) {
+        .teams-header-bar {
+            flex-direction: column;
+            align-items: stretch;
+            gap: 0.75rem;
+        }
+
+        .teams-page-title {
+            font-size: 1.45rem;
+            text-align: left;
+        }
+
+        .teams-header-controls {
+            flex-direction: column;
+            align-items: stretch;
+            margin-inline-start: 0;
+            width: 100%;
+            gap: 0.65rem;
+        }
+
+        .teams-filters-row {
+            width: 100%;
+            gap: 0.5rem;
+        }
+
+        .teams-filter-tournament {
+            flex: 1 1 0;
+            width: auto;
+            min-inline-size: 0;
+        }
+
+        .teams-filter-year {
+            flex: 0 0 auto;
+            width: 128px;
+            min-inline-size: 118px;
+        }
+
+        .teams-action-buttons {
+            width: 100%;
+            justify-content: flex-start;
+            gap: 0.7rem;
+        }
+
+        .teams-action-buttons .teams-action-btn {
+            height: 36px;
+            padding: 0 0.9rem;
+            font-size: 0.82rem;
+        }
+    }
+
+    @media (max-width: 480px) {
+        .teams-page-title {
+            font-size: 1.32rem;
+        }
+
+        .teams-filter-year {
+            width: 120px;
+            min-inline-size: 114px;
+        }
+
+        .teams-filter-icon {
+            left: 11px;
+            font-size: 0.78rem;
+        }
+
+        .teams-filter-select {
+            height: 36px;
+            padding: 0.32rem 1.6rem 0.32rem 1.9rem;
+            font-size: 0.82rem;
+            background-size: 11px 9px;
+            background-position: right 0.55rem center;
+        }
+
+        .teams-action-buttons .teams-action-btn {
+            height: 34px;
+            padding: 0 0.82rem;
+            font-size: 0.79rem;
+        }
+    }
+
+    @media (max-width: 400px) {
+        .teams-page-title {
+            font-size: 1.2rem;
+        }
+
+        .teams-filters-row {
+            gap: 0.4rem;
+        }
+
+        .teams-filter-year {
+            width: 110px;
+            min-inline-size: 106px;
+        }
+
+        .teams-filter-icon {
+            left: 10px;
+            font-size: 0.74rem;
+        }
+
+        .teams-filter-select {
+            height: 34px;
+            padding: 0.28rem 1.4rem 0.28rem 1.72rem;
+            font-size: 0.76rem;
+            background-size: 10px 8px;
+            background-position: right 0.45rem center;
+        }
+
+        .teams-action-buttons .teams-action-btn {
+            height: 32px;
+            padding: 0 0.75rem;
+            font-size: 0.75rem;
         }
     }
 
@@ -561,6 +844,42 @@ require_once '../includes/header.php';
 
 
 
+    // Tournament & Year Filters
+    (function () {
+        const tournamentSelect = document.getElementById('tournament_id');
+        const yearSelect = document.getElementById('yearFilter');
+
+        function navigateWithFilters(changedSource) {
+            const params = new URLSearchParams();
+            const yearVal = yearSelect ? yearSelect.value.trim() : '';
+            let tournamentVal = tournamentSelect ? tournamentSelect.value.trim() : '';
+
+            if (changedSource === 'year' && yearVal && tournamentSelect) {
+                const selectedOpt = tournamentSelect.options[tournamentSelect.selectedIndex];
+                if (selectedOpt && selectedOpt.dataset.year && selectedOpt.dataset.year !== yearVal) {
+                    tournamentVal = '';
+                }
+            }
+
+            if (tournamentVal) {
+                params.set('tournament_id', tournamentVal);
+            }
+            if (yearVal) {
+                params.set('year', yearVal);
+            }
+
+            const query = params.toString();
+            window.location.href = 'teams.php' + (query ? '?' + query : '');
+        }
+
+        if (tournamentSelect) {
+            tournamentSelect.addEventListener('change', () => navigateWithFilters('tournament'));
+        }
+        if (yearSelect) {
+            yearSelect.addEventListener('change', () => navigateWithFilters('year'));
+        }
+    })();
+
     // Delete Team Modal
     document.querySelectorAll('.delete-team-btn').forEach(btn => {
         btn.addEventListener('click', function () {
@@ -568,13 +887,17 @@ require_once '../includes/header.php';
             const teamName = this.getAttribute('data-team-name');
             const urlParams = new URLSearchParams(window.location.search);
             const tournamentId = urlParams.get('tournament_id');
+            const yearVal = urlParams.get('year');
 
             document.getElementById('deleteTeamName').textContent = teamName;
-            let deleteUrl = `teams.php?delete=${teamId}`;
+            const deleteParams = new URLSearchParams({ delete: teamId });
             if (tournamentId) {
-                deleteUrl += `&tournament_id=${tournamentId}`;
+                deleteParams.set('tournament_id', tournamentId);
             }
-            document.getElementById('confirmDeleteBtn').href = deleteUrl;
+            if (yearVal) {
+                deleteParams.set('year', yearVal);
+            }
+            document.getElementById('confirmDeleteBtn').href = `teams.php?${deleteParams.toString()}`;
         });
     });
 
