@@ -4,6 +4,16 @@
 
 require_once __DIR__ . '/point_table_helpers.php';
 
+const MATCH_TYPE_OPTIONS = [
+    'League' => 'League Match',
+    'Knockout Match' => 'Knockout Match',
+    'Group Stage' => 'Group Stage',
+    'Quarter Final' => 'Quarter Final',
+    'Semi Final' => 'Semi Final',
+    'Final' => 'Final',
+    'Friendly' => 'Friendly',
+];
+
 /**
  * Idempotently ensure matches (and upstream point_tables/tournaments) schema is up to date.
  */
@@ -43,27 +53,6 @@ function fetchMatchFormTournaments(PDO $pdo): array
         $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
         foreach ($rows as &$row) {
             $row['id'] = (int) $row['id'];
-        }
-        return $rows;
-    } catch (PDOException $e) {
-        return [];
-    }
-}
-
-/**
- * Fetch all point tables with normalized integer IDs for tournament-scoped filtering.
- */
-function fetchMatchFormPointTables(PDO $pdo): array
-{
-    try {
-        $stmt = $pdo->query("SELECT id, table_name, table_type, tournament_id FROM point_tables ORDER BY table_name ASC");
-        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
-        foreach ($rows as &$row) {
-            $row['id'] = (int) $row['id'];
-            $row['tournament_id'] = ($row['tournament_id'] !== null && $row['tournament_id'] !== '')
-                ? (int) $row['tournament_id']
-                : null;
-            $row['table_type'] = trim((string) ($row['table_type'] ?? ''));
         }
         return $rows;
     } catch (PDOException $e) {
@@ -114,11 +103,38 @@ function resolveMatchTypeForStorage(PDO $pdo, string $desiredType): string
 }
 
 /**
- * Validate tournament + optional point table pairing and derive safe match_type.
+ * Build Match Type options for create/edit match selects, preserving any custom legacy value.
  *
- * @return array{tournament_id: ?int, point_table_id: ?int, match_type: string}
+ * @return array<string, string> value => label
  */
-function validateAndResolveMatchSelection(PDO $pdo, $rawTournamentId, $rawPointTableId, ?string $existingMatchType = null): array
+function getMatchTypeOptionsForForm(?string $currentType = null): array
+{
+    $options = MATCH_TYPE_OPTIONS;
+    $trimmed = trim((string) ($currentType ?? ''));
+    if ($trimmed !== '' && strcasecmp($trimmed, 'League Match') !== 0 && !isset($options[$trimmed])) {
+        $options[$trimmed] = $trimmed;
+    }
+    return $options;
+}
+
+/**
+ * Normalize legacy stored match_type value so 'League Match' matches the canonical 'League' option.
+ */
+function normalizeMatchTypeSelection(?string $rawType): string
+{
+    $trimmed = trim((string) ($rawType ?? ''));
+    if ($trimmed === '' || strcasecmp($trimmed, 'League Match') === 0) {
+        return 'League';
+    }
+    return $trimmed;
+}
+
+/**
+ * Validate optional tournament + selected match_type and resolve storage values.
+ *
+ * @return array{tournament_id: ?int, match_type: string}
+ */
+function validateAndResolveMatchFormInput(PDO $pdo, $rawTournamentId, $rawMatchType): array
 {
     $tournamentId = ($rawTournamentId !== null && $rawTournamentId !== '') ? (int) $rawTournamentId : null;
     if ($tournamentId !== null && $tournamentId <= 0) {
@@ -133,45 +149,14 @@ function validateAndResolveMatchSelection(PDO $pdo, $rawTournamentId, $rawPointT
         }
     }
 
-    $pointTableId = ($rawPointTableId !== null && $rawPointTableId !== '') ? (int) $rawPointTableId : null;
-    if ($pointTableId !== null && $pointTableId <= 0) {
-        $pointTableId = null;
-    }
-
-    $selectedPointTable = null;
-    if ($pointTableId !== null) {
-        $ptStmt = $pdo->prepare("SELECT id, tournament_id, table_name, table_type FROM point_tables WHERE id = ?");
-        $ptStmt->execute([$pointTableId]);
-        $selectedPointTable = $ptStmt->fetch(PDO::FETCH_ASSOC);
-
-        if (!$selectedPointTable) {
-            throw new Exception("Selected point table does not exist.");
-        }
-
-        $ptTournamentId = ($selectedPointTable['tournament_id'] !== null && $selectedPointTable['tournament_id'] !== '')
-            ? (int) $selectedPointTable['tournament_id']
-            : null;
-
-        if ($tournamentId === null || $ptTournamentId !== $tournamentId) {
-            throw new Exception("Selected point table does not belong to the chosen tournament.");
-        }
-    }
-
-    if ($selectedPointTable !== null) {
-        $desiredMatchType = trim((string) ($selectedPointTable['table_type'] ?? '')) ?: 'League';
-    } elseif ($tournamentId !== null) {
-        $existingClean = trim((string) ($existingMatchType ?? ''));
-        $desiredMatchType = ($existingClean !== '' && strcasecmp($existingClean, 'Friendly') !== 0)
-            ? $existingClean
-            : 'League';
-    } else {
-        $desiredMatchType = 'Friendly';
+    $cleanMatchType = trim((string) ($rawMatchType ?? ''));
+    if ($cleanMatchType === '') {
+        $cleanMatchType = 'League';
     }
 
     return [
         'tournament_id' => $tournamentId,
-        'point_table_id' => $pointTableId,
-        'match_type' => resolveMatchTypeForStorage($pdo, $desiredMatchType),
+        'match_type' => resolveMatchTypeForStorage($pdo, $cleanMatchType),
     ];
 }
 
@@ -182,11 +167,10 @@ function validateAndResolveMatchSelection(PDO $pdo, $rawTournamentId, $rawPointT
  *     tournaments: array,
  *     filtered_tournaments: array,
  *     available_years: int[],
- *     point_tables: array,
- *     filtered_point_tables: array,
+ *     match_types: array<string, string>,
  *     selected_tournament_id: int,
  *     selected_year: int,
- *     selected_point_table_id: int
+ *     selected_match_type: string
  * }
  */
 function buildMatchListingFilterState(PDO $pdo, array $queryParams): array
@@ -196,7 +180,6 @@ function buildMatchListingFilterState(PDO $pdo, array $queryParams): array
     $tournaments = [];
     $availableYearsMap = [];
     $tournamentYearMap = [];
-    $tournamentNameMap = [];
 
     try {
         $stmt = $pdo->query("
@@ -221,7 +204,6 @@ function buildMatchListingFilterState(PDO $pdo, array $queryParams): array
                 $availableYearsMap[$effYear] = true;
             }
             $tournamentYearMap[$tid] = $effYear;
-            $tournamentNameMap[$tid] = (string) ($row['tournament_name'] ?? '');
             $tournaments[] = $row;
         }
 
@@ -245,19 +227,20 @@ function buildMatchListingFilterState(PDO $pdo, array $queryParams): array
     $availableYears = array_keys($availableYearsMap);
     rsort($availableYears, SORT_NUMERIC);
 
-    $pointTables = [];
-    $pointTablesById = [];
+    $matchTypeOptions = MATCH_TYPE_OPTIONS;
     try {
-        $ptRows = fetchMatchFormPointTables($pdo);
-        foreach ($ptRows as $ptRow) {
-            $tid = (int) ($ptRow['tournament_id'] ?? 0);
-            $ptRow['tournament_name'] = $tid > 0 ? ($tournamentNameMap[$tid] ?? '') : '';
-            $ptRow['effective_year'] = $tid > 0 ? ($tournamentYearMap[$tid] ?? 0) : 0;
-            $pointTables[] = $ptRow;
-            $pointTablesById[$ptRow['id']] = $ptRow;
+        $dbTypes = $pdo->query("SELECT DISTINCT match_type FROM matches WHERE match_type IS NOT NULL AND TRIM(match_type) != ''")->fetchAll(PDO::FETCH_COLUMN);
+        foreach ($dbTypes as $rawType) {
+            $cleanType = trim((string) $rawType);
+            if ($cleanType === '' || strcasecmp($cleanType, 'League Match') === 0) {
+                continue;
+            }
+            if (!isset($matchTypeOptions[$cleanType])) {
+                $matchTypeOptions[$cleanType] = $cleanType;
+            }
         }
     } catch (PDOException $e) {
-        error_log('buildMatchListingFilterState point tables warning: ' . $e->getMessage());
+        error_log('buildMatchListingFilterState match_types warning: ' . $e->getMessage());
     }
 
     $rawYear = isset($queryParams['year']) && ctype_digit((string) $queryParams['year'])
@@ -280,39 +263,20 @@ function buildMatchListingFilterState(PDO $pdo, array $queryParams): array
         ? array_values(array_filter($tournaments, static fn(array $t): bool => (int) ($t['effective_year'] ?? 0) === $selectedYear))
         : $tournaments;
 
-    $filteredPointTables = array_values(array_filter($pointTables, static function (array $pt) use ($selectedTournamentId, $selectedYear): bool {
-        $ptTid = (int) ($pt['tournament_id'] ?? 0);
-        if ($selectedTournamentId > 0) {
-            return $ptTid === $selectedTournamentId;
-        }
-        if ($selectedYear > 0) {
-            return (int) ($pt['effective_year'] ?? 0) === $selectedYear;
-        }
-        return true;
-    }));
-
-    $rawPointTableId = isset($queryParams['point_table_id']) && ctype_digit((string) $queryParams['point_table_id'])
-        ? (int) $queryParams['point_table_id']
-        : 0;
-    $selectedPointTableId = 0;
-    if ($rawPointTableId > 0 && isset($pointTablesById[$rawPointTableId])) {
-        foreach ($filteredPointTables as $fpt) {
-            if ((int) $fpt['id'] === $rawPointTableId) {
-                $selectedPointTableId = $rawPointTableId;
-                break;
-            }
-        }
+    $rawMatchType = trim((string) ($queryParams['match_type'] ?? ''));
+    if (strcasecmp($rawMatchType, 'League Match') === 0) {
+        $rawMatchType = 'League';
     }
+    $selectedMatchType = ($rawMatchType !== '' && isset($matchTypeOptions[$rawMatchType])) ? $rawMatchType : '';
 
     return [
         'tournaments' => $tournaments,
         'filtered_tournaments' => $filteredTournaments,
         'available_years' => $availableYears,
-        'point_tables' => $pointTables,
-        'filtered_point_tables' => $filteredPointTables,
+        'match_types' => $matchTypeOptions,
         'selected_tournament_id' => $selectedTournamentId,
         'selected_year' => $selectedYear,
-        'selected_point_table_id' => $selectedPointTableId,
+        'selected_match_type' => $selectedMatchType,
     ];
 }
 
@@ -339,37 +303,13 @@ function buildMatchFilterSql(array $filterState): array
         $params[] = $yr;
     }
 
-    $ptId = (int) ($filterState['selected_point_table_id'] ?? 0);
-    if ($ptId > 0) {
-        $ptTid = 0;
-        foreach (($filterState['point_tables'] ?? []) as $ptRow) {
-            if ((int) ($ptRow['id'] ?? 0) === $ptId) {
-                $ptTid = (int) ($ptRow['tournament_id'] ?? 0);
-                break;
-            }
-        }
-
-        if ($ptTid > 0) {
-            $whereSql .= ' AND (
-                m.point_table_id = ?
-                OR (
-                    m.point_table_id IS NULL
-                    AND m.tournament_id = ?
-                    AND EXISTS (SELECT 1 FROM point_table_entries pte1 WHERE pte1.point_table_id = ? AND pte1.team_id = m.team1_id)
-                    AND EXISTS (SELECT 1 FROM point_table_entries pte2 WHERE pte2.point_table_id = ? AND pte2.team_id = m.team2_id)
-                )
-            )';
-            array_push($params, $ptId, $ptTid, $ptId, $ptId);
+    $mt = trim((string) ($filterState['selected_match_type'] ?? ''));
+    if ($mt !== '') {
+        if ($mt === 'League') {
+            $whereSql .= " AND m.match_type IN ('League', 'League Match')";
         } else {
-            $whereSql .= ' AND (
-                m.point_table_id = ?
-                OR (
-                    m.point_table_id IS NULL
-                    AND EXISTS (SELECT 1 FROM point_table_entries pte1 WHERE pte1.point_table_id = ? AND pte1.team_id = m.team1_id)
-                    AND EXISTS (SELECT 1 FROM point_table_entries pte2 WHERE pte2.point_table_id = ? AND pte2.team_id = m.team2_id)
-                )
-            )';
-            array_push($params, $ptId, $ptId, $ptId);
+            $whereSql .= ' AND m.match_type = ?';
+            $params[] = $mt;
         }
     }
 

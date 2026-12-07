@@ -261,9 +261,8 @@ try {
     // Handle error
 }
 
-// Fetch tournaments and point tables (point tables filtered dynamically on tournament selection)
+// Fetch tournaments for match form
 $tournaments = fetchMatchFormTournaments($pdo);
-$point_tables = fetchMatchFormPointTables($pdo);
 
 // Handle form submission
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -287,14 +286,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             throw new Exception("Match date and time cannot be in the past.");
         }
 
-        // Resolve tournament, optional point table (must belong to selected tournament), and match_type
-        $selection = validateAndResolveMatchSelection(
+        // Resolve optional tournament and selected match type
+        $selection = validateAndResolveMatchFormInput(
             $pdo,
             $_POST['tournament_id'] ?? null,
-            $_POST['point_table_id'] ?? null
+            $_POST['match_type'] ?? 'League'
         );
         $tournament_id = $selection['tournament_id'];
-        $point_table_id = $selection['point_table_id'];
         $match_type = $selection['match_type'];
 
         // Generate unique match code
@@ -324,8 +322,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $stmt = $pdo->prepare("
             INSERT INTO matches (
                 match_code, team1_id, team2_id, match_date, match_time, venue, match_type, 
-                overs, tournament_id, point_table_id, status, created_by
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'upcoming', ?)
+                overs, tournament_id, status, created_by
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'upcoming', ?)
         ");
 
         $stmt->execute([
@@ -338,7 +336,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $match_type,
             (int) ($_POST['overs'] ?? 20),
             $tournament_id,
-            $point_table_id,
             $_SESSION['user_id']
         ]);
 
@@ -500,8 +497,9 @@ $matchLogistics = [
     'match_time' => $_POST['match_time'] ?? '',
     'venue' => $_POST['venue'] ?? '',
     'tournament_id' => $_POST['tournament_id'] ?? '',
-    'point_table_id' => $_POST['point_table_id'] ?? '',
+    'match_type' => $_POST['match_type'] ?? 'League',
 ];
+$matchTypeOptions = getMatchTypeOptionsForForm($matchLogistics['match_type']);
 
 $page_title = "Create Match";
 require_once '../includes/header.php';
@@ -929,18 +927,8 @@ require_once '../includes/header.php';
     }
 </style>
 
-<script src="../assets/js/match_form.js"></script>
 <script>
     const teams = <?= json_encode($teams) ?>;
-    const pointTables = <?= json_encode($point_tables) ?>;
-
-    initMatchTournamentPointTableFilter({
-        tournamentSelectId: 'tournamentSelect',
-        pointTableSelectId: 'pointTableSelect',
-        hintId: 'pointTableFilterHint',
-        pointTables: pointTables,
-        initialPointTableId: <?= json_encode((string) ($matchLogistics['point_table_id'] ?? '')) ?>
-    });
 
     // Logic for Custom Overs Selection
     document.addEventListener('DOMContentLoaded', function () {
