@@ -1,11 +1,14 @@
 <?php
 require_once '../includes/db.php';
+require_once '../includes/match_helpers.php';
 if (session_status() === PHP_SESSION_NONE)
     session_start();
 
 $source = isset($_GET['source']) ? $_GET['source'] : 'all'; // 'all' or 'my'
 $user_id = isset($_SESSION['user_id']) ? (int) $_SESSION['user_id'] : 0;
 $is_admin = (isset($_SESSION['role']) && $_SESSION['role'] === 'admin');
+
+$filterState = buildMatchListingFilterState($pdo, $_GET);
 
 $upcomingMatches = [];
 $liveMatches = [];
@@ -29,64 +32,13 @@ try {
         if ($legacyId && !in_array($legacyId, $teamIds))
             $teamIds[] = $legacyId;
 
-        if (!empty($teamIds)) {
-            $placeholders = implode(',', array_fill(0, count($teamIds), '?'));
-            $sql = "
-                SELECT m.*, t1.team_name as team1_name, t1.team_logo as team1_logo,
-                       t2.team_name as team2_name, t2.team_logo as team2_logo,
-                       tr.tournament_name
-                FROM matches m
-                LEFT JOIN teams t1 ON m.team1_id = t1.id
-                LEFT JOIN teams t2 ON m.team2_id = t2.id
-                LEFT JOIN tournaments tr ON m.tournament_id = tr.id
-                WHERE m.team1_id IN ($placeholders) OR m.team2_id IN ($placeholders)
-                ORDER BY m.match_date DESC, m.match_time DESC
-            ";
-            $stmt = $pdo->prepare($sql);
-            $stmt->execute(array_merge($teamIds, $teamIds));
-            $all = $stmt->fetchAll(PDO::FETCH_ASSOC);
-
-            foreach ($all as $match) {
-                if ($match['status'] === 'upcoming')
-                    $upcomingMatches[] = $match;
-                elseif ($match['status'] === 'ongoing' || $match['status'] === 'live')
-                    $liveMatches[] = $match;
-                elseif ($match['status'] === 'completed')
-                    $completedMatches[] = $match;
-            }
-        }
+        $grouped = fetchFilteredMatchesByStatus($pdo, $filterState, $teamIds);
     } else {
-        // General matches logic from matches.php
-        $upcomingMatches = $pdo->query("
-            SELECT m.*, t1.team_name as team1_name, t1.team_logo as team1_logo,
-                   t2.team_name as team2_name, t2.team_logo as team2_logo, tr.tournament_name
-            FROM matches m
-            LEFT JOIN teams t1 ON m.team1_id = t1.id
-            LEFT JOIN teams t2 ON m.team2_id = t2.id
-            LEFT JOIN tournaments tr ON m.tournament_id = tr.id
-            WHERE m.status = 'upcoming' ORDER BY m.match_date ASC, m.match_time ASC
-        ")->fetchAll(PDO::FETCH_ASSOC);
-
-        $liveMatches = $pdo->query("
-            SELECT m.*, t1.team_name as team1_name, t1.team_logo as team1_logo,
-                   t2.team_name as team2_name, t2.team_logo as team2_logo, tr.tournament_name
-            FROM matches m
-            LEFT JOIN teams t1 ON m.team1_id = t1.id
-            LEFT JOIN teams t2 ON m.team2_id = t2.id
-            LEFT JOIN tournaments tr ON m.tournament_id = tr.id
-            WHERE m.status = 'ongoing' ORDER BY m.match_date DESC, m.match_time DESC
-        ")->fetchAll(PDO::FETCH_ASSOC);
-
-        $completedMatches = $pdo->query("
-            SELECT m.*, t1.team_name as team1_name, t1.team_logo as team1_logo,
-                   t2.team_name as team2_name, t2.team_logo as team2_logo, tr.tournament_name
-            FROM matches m
-            LEFT JOIN teams t1 ON m.team1_id = t1.id
-            LEFT JOIN teams t2 ON m.team2_id = t2.id
-            LEFT JOIN tournaments tr ON m.tournament_id = tr.id
-            WHERE m.status = 'completed' ORDER BY m.match_date DESC, m.match_time DESC
-        ")->fetchAll(PDO::FETCH_ASSOC);
+        $grouped = fetchFilteredMatchesByStatus($pdo, $filterState);
     }
+    $upcomingMatches = $grouped['upcoming'];
+    $liveMatches = $grouped['live'];
+    $completedMatches = $grouped['completed'];
 } catch (Exception $e) {
     die(json_encode(['error' => $e->getMessage()]));
 }

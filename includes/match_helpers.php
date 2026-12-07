@@ -174,3 +174,275 @@ function validateAndResolveMatchSelection(PDO $pdo, $rawTournamentId, $rawPointT
         'match_type' => resolveMatchTypeForStorage($pdo, $desiredMatchType),
     ];
 }
+
+/**
+ * Build validated filter options and active filter values for match listings.
+ *
+ * @return array{
+ *     tournaments: array,
+ *     filtered_tournaments: array,
+ *     available_years: int[],
+ *     point_tables: array,
+ *     filtered_point_tables: array,
+ *     selected_tournament_id: int,
+ *     selected_year: int,
+ *     selected_point_table_id: int
+ * }
+ */
+function buildMatchListingFilterState(PDO $pdo, array $queryParams): array
+{
+    ensureMatchSchema($pdo);
+
+    $tournaments = [];
+    $availableYearsMap = [];
+    $tournamentYearMap = [];
+    $tournamentNameMap = [];
+
+    try {
+        $stmt = $pdo->query("
+            SELECT id, tournament_name, tournament_year, start_date
+            FROM tournaments
+            ORDER BY COALESCE(NULLIF(tournament_year, 0), YEAR(start_date)) DESC, tournament_name ASC
+        ");
+        while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+            $tid = (int) $row['id'];
+            $effYear = 0;
+            if (!empty($row['tournament_year'])) {
+                $effYear = (int) $row['tournament_year'];
+            } elseif (!empty($row['start_date'])) {
+                $ts = strtotime((string) $row['start_date']);
+                if ($ts !== false) {
+                    $effYear = (int) date('Y', $ts);
+                }
+            }
+            $row['id'] = $tid;
+            $row['effective_year'] = $effYear;
+            if ($effYear > 0) {
+                $availableYearsMap[$effYear] = true;
+            }
+            $tournamentYearMap[$tid] = $effYear;
+            $tournamentNameMap[$tid] = (string) ($row['tournament_name'] ?? '');
+            $tournaments[] = $row;
+        }
+
+        // Include years from standalone matches (or tournaments lacking year/start_date)
+        $mYearsStmt = $pdo->query("
+            SELECT DISTINCT COALESCE(NULLIF(tr.tournament_year, 0), YEAR(tr.start_date), YEAR(m.match_date)) AS match_year
+            FROM matches m
+            LEFT JOIN tournaments tr ON m.tournament_id = tr.id
+            WHERE m.match_date IS NOT NULL
+        ");
+        foreach ($mYearsStmt->fetchAll(PDO::FETCH_COLUMN) as $yrRaw) {
+            $yr = (int) $yrRaw;
+            if ($yr > 0) {
+                $availableYearsMap[$yr] = true;
+            }
+        }
+    } catch (PDOException $e) {
+        error_log('buildMatchListingFilterState tournaments warning: ' . $e->getMessage());
+    }
+
+    $availableYears = array_keys($availableYearsMap);
+    rsort($availableYears, SORT_NUMERIC);
+
+    $pointTables = [];
+    $pointTablesById = [];
+    try {
+        $ptRows = fetchMatchFormPointTables($pdo);
+        foreach ($ptRows as $ptRow) {
+            $tid = (int) ($ptRow['tournament_id'] ?? 0);
+            $ptRow['tournament_name'] = $tid > 0 ? ($tournamentNameMap[$tid] ?? '') : '';
+            $ptRow['effective_year'] = $tid > 0 ? ($tournamentYearMap[$tid] ?? 0) : 0;
+            $pointTables[] = $ptRow;
+            $pointTablesById[$ptRow['id']] = $ptRow;
+        }
+    } catch (PDOException $e) {
+        error_log('buildMatchListingFilterState point tables warning: ' . $e->getMessage());
+    }
+
+    $rawYear = isset($queryParams['year']) && ctype_digit((string) $queryParams['year'])
+        ? (int) $queryParams['year']
+        : 0;
+    $selectedYear = ($rawYear > 0 && isset($availableYearsMap[$rawYear])) ? $rawYear : 0;
+
+    $rawTournamentId = isset($queryParams['tournament_id']) && ctype_digit((string) $queryParams['tournament_id'])
+        ? (int) $queryParams['tournament_id']
+        : 0;
+    $selectedTournamentId = ($rawTournamentId > 0 && isset($tournamentYearMap[$rawTournamentId]))
+        ? $rawTournamentId
+        : 0;
+
+    if ($selectedYear > 0 && $selectedTournamentId > 0 && ($tournamentYearMap[$selectedTournamentId] ?? 0) !== $selectedYear) {
+        $selectedTournamentId = 0;
+    }
+
+    $filteredTournaments = $selectedYear > 0
+        ? array_values(array_filter($tournaments, static fn(array $t): bool => (int) ($t['effective_year'] ?? 0) === $selectedYear))
+        : $tournaments;
+
+    $filteredPointTables = array_values(array_filter($pointTables, static function (array $pt) use ($selectedTournamentId, $selectedYear): bool {
+        $ptTid = (int) ($pt['tournament_id'] ?? 0);
+        if ($selectedTournamentId > 0) {
+            return $ptTid === $selectedTournamentId;
+        }
+        if ($selectedYear > 0) {
+            return (int) ($pt['effective_year'] ?? 0) === $selectedYear;
+        }
+        return true;
+    }));
+
+    $rawPointTableId = isset($queryParams['point_table_id']) && ctype_digit((string) $queryParams['point_table_id'])
+        ? (int) $queryParams['point_table_id']
+        : 0;
+    $selectedPointTableId = 0;
+    if ($rawPointTableId > 0 && isset($pointTablesById[$rawPointTableId])) {
+        foreach ($filteredPointTables as $fpt) {
+            if ((int) $fpt['id'] === $rawPointTableId) {
+                $selectedPointTableId = $rawPointTableId;
+                break;
+            }
+        }
+    }
+
+    return [
+        'tournaments' => $tournaments,
+        'filtered_tournaments' => $filteredTournaments,
+        'available_years' => $availableYears,
+        'point_tables' => $pointTables,
+        'filtered_point_tables' => $filteredPointTables,
+        'selected_tournament_id' => $selectedTournamentId,
+        'selected_year' => $selectedYear,
+        'selected_point_table_id' => $selectedPointTableId,
+    ];
+}
+
+/**
+ * Build SQL WHERE clauses and bound params for active match listing filters.
+ * Expects aliases: matches m, tournaments tr.
+ *
+ * @return array{where_sql: string, params: array}
+ */
+function buildMatchFilterSql(array $filterState): array
+{
+    $whereSql = '';
+    $params = [];
+
+    $tid = (int) ($filterState['selected_tournament_id'] ?? 0);
+    if ($tid > 0) {
+        $whereSql .= ' AND m.tournament_id = ?';
+        $params[] = $tid;
+    }
+
+    $yr = (int) ($filterState['selected_year'] ?? 0);
+    if ($yr > 0) {
+        $whereSql .= ' AND COALESCE(NULLIF(tr.tournament_year, 0), YEAR(tr.start_date), YEAR(m.match_date)) = ?';
+        $params[] = $yr;
+    }
+
+    $ptId = (int) ($filterState['selected_point_table_id'] ?? 0);
+    if ($ptId > 0) {
+        $ptTid = 0;
+        foreach (($filterState['point_tables'] ?? []) as $ptRow) {
+            if ((int) ($ptRow['id'] ?? 0) === $ptId) {
+                $ptTid = (int) ($ptRow['tournament_id'] ?? 0);
+                break;
+            }
+        }
+
+        if ($ptTid > 0) {
+            $whereSql .= ' AND (
+                m.point_table_id = ?
+                OR (
+                    m.point_table_id IS NULL
+                    AND m.tournament_id = ?
+                    AND EXISTS (SELECT 1 FROM point_table_entries pte1 WHERE pte1.point_table_id = ? AND pte1.team_id = m.team1_id)
+                    AND EXISTS (SELECT 1 FROM point_table_entries pte2 WHERE pte2.point_table_id = ? AND pte2.team_id = m.team2_id)
+                )
+            )';
+            array_push($params, $ptId, $ptTid, $ptId, $ptId);
+        } else {
+            $whereSql .= ' AND (
+                m.point_table_id = ?
+                OR (
+                    m.point_table_id IS NULL
+                    AND EXISTS (SELECT 1 FROM point_table_entries pte1 WHERE pte1.point_table_id = ? AND pte1.team_id = m.team1_id)
+                    AND EXISTS (SELECT 1 FROM point_table_entries pte2 WHERE pte2.point_table_id = ? AND pte2.team_id = m.team2_id)
+                )
+            )';
+            array_push($params, $ptId, $ptId, $ptId);
+        }
+    }
+
+    return [
+        'where_sql' => $whereSql,
+        'params' => $params,
+    ];
+}
+
+/**
+ * Fetch Upcoming, Live, and Completed matches using shared listing filters.
+ *
+ * @return array{upcoming: array, live: array, completed: array}
+ */
+function fetchFilteredMatchesByStatus(PDO $pdo, array $filterState, ?array $teamIds = null): array
+{
+    $upcoming = [];
+    $live = [];
+    $completed = [];
+
+    $filterSql = buildMatchFilterSql($filterState);
+    $whereSql = $filterSql['where_sql'];
+    $filterParams = $filterSql['params'];
+
+    $selectClause = "
+        SELECT m.*, t1.team_name AS team1_name, t1.team_logo AS team1_logo, t1.team_code AS team1_code,
+               t2.team_name AS team2_name, t2.team_logo AS team2_logo, t2.team_code AS team2_code,
+               tr.tournament_name
+        FROM matches m
+        LEFT JOIN teams t1 ON m.team1_id = t1.id
+        LEFT JOIN teams t2 ON m.team2_id = t2.id
+        LEFT JOIN tournaments tr ON m.tournament_id = tr.id
+    ";
+
+    if ($teamIds !== null) {
+        if (empty($teamIds)) {
+            return ['upcoming' => [], 'live' => [], 'completed' => []];
+        }
+        $placeholders = implode(',', array_fill(0, count($teamIds), '?'));
+        $stmt = $pdo->prepare(
+            $selectClause
+            . " WHERE (m.team1_id IN ($placeholders) OR m.team2_id IN ($placeholders))"
+            . $whereSql
+            . " ORDER BY m.match_date DESC, m.match_time DESC"
+        );
+        $stmt->execute(array_merge($teamIds, $teamIds, $filterParams));
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $match) {
+            if ($match['status'] === 'upcoming') {
+                $upcoming[] = $match;
+            } elseif ($match['status'] === 'ongoing' || $match['status'] === 'live') {
+                $live[] = $match;
+            } elseif ($match['status'] === 'completed') {
+                $completed[] = $match;
+            }
+        }
+        return ['upcoming' => $upcoming, 'live' => $live, 'completed' => $completed];
+    }
+
+    $upcomingStmt = $pdo->prepare($selectClause . " WHERE m.status = 'upcoming'" . $whereSql . " ORDER BY m.match_date ASC, m.match_time ASC");
+    $upcomingStmt->execute($filterParams);
+    $upcoming = $upcomingStmt->fetchAll(PDO::FETCH_ASSOC);
+
+    $liveStmt = $pdo->prepare($selectClause . " WHERE m.status IN ('ongoing', 'live')" . $whereSql . " ORDER BY m.match_date DESC, m.match_time DESC");
+    $liveStmt->execute($filterParams);
+    $live = $liveStmt->fetchAll(PDO::FETCH_ASSOC);
+
+    $completedStmt = $pdo->prepare($selectClause . " WHERE m.status = 'completed'" . $whereSql . " ORDER BY m.match_date DESC, m.match_time DESC");
+    $completedStmt->execute($filterParams);
+    $completed = $completedStmt->fetchAll(PDO::FETCH_ASSOC);
+
+    return [
+        'upcoming' => $upcoming,
+        'live' => $live,
+        'completed' => $completed,
+    ];
+}

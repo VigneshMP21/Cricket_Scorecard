@@ -1,5 +1,6 @@
 <?php
 require_once '../includes/db.php';
+require_once '../includes/match_helpers.php';
 // Public access - no login required
 
 // Handle success/error messages
@@ -44,55 +45,32 @@ if (isset($_GET['error'])) {
     }
 }
 
-// Fetch matches by status
+// Resolve header filter state (Tournament, Year, Point Table) and fetch matching fixtures
+$filterState = buildMatchListingFilterState($pdo, $_GET);
+$filteredTournaments = $filterState['filtered_tournaments'];
+$availableYears = $filterState['available_years'];
+$filteredPointTables = $filterState['filtered_point_tables'];
+$selectedTournamentId = $filterState['selected_tournament_id'];
+$selectedYear = $filterState['selected_year'];
+$selectedPointTableId = $filterState['selected_point_table_id'];
+
+// Disambiguate duplicate point table names across tournaments when unfiltered
+$ptNameCounts = [];
+foreach ($filteredPointTables as $ptRow) {
+    $nameKey = strtolower(trim((string) ($ptRow['table_name'] ?? '')));
+    $ptNameCounts[$nameKey] = ($ptNameCounts[$nameKey] ?? 0) + 1;
+}
+
 $upcomingMatches = [];
 $liveMatches = [];
 $completedMatches = [];
-
 try {
-    // Upcoming matches
-    $stmt = $pdo->query("
-        SELECT m.*, t1.team_name as team1_name, t1.team_logo as team1_logo, t1.team_code as team1_code,
-               t2.team_name as team2_name, t2.team_logo as team2_logo, t2.team_code as team2_code,
-               tr.tournament_name
-        FROM matches m
-        LEFT JOIN teams t1 ON m.team1_id = t1.id
-        LEFT JOIN teams t2 ON m.team2_id = t2.id
-        LEFT JOIN tournaments tr ON m.tournament_id = tr.id
-        WHERE m.status = 'upcoming'
-        ORDER BY m.match_date ASC, m.match_time ASC
-    ");
-    $upcomingMatches = $stmt->fetchAll(PDO::FETCH_ASSOC);
-
-    // Live matches
-    $stmt = $pdo->query("
-        SELECT m.*, t1.team_name as team1_name, t1.team_logo as team1_logo, t1.team_code as team1_code,
-               t2.team_name as team2_name, t2.team_logo as team2_logo, t2.team_code as team2_code,
-               tr.tournament_name
-        FROM matches m
-        LEFT JOIN teams t1 ON m.team1_id = t1.id
-        LEFT JOIN teams t2 ON m.team2_id = t2.id
-        LEFT JOIN tournaments tr ON m.tournament_id = tr.id
-        WHERE m.status = 'ongoing'
-        ORDER BY m.match_date DESC, m.match_time DESC
-    ");
-    $liveMatches = $stmt->fetchAll(PDO::FETCH_ASSOC);
-
-    // Completed matches
-    $stmt = $pdo->query("
-        SELECT m.*, t1.team_name as team1_name, t1.team_logo as team1_logo, t1.team_code as team1_code,
-               t2.team_name as team2_name, t2.team_logo as team2_logo, t2.team_code as team2_code,
-               tr.tournament_name
-        FROM matches m
-        LEFT JOIN teams t1 ON m.team1_id = t1.id
-        LEFT JOIN teams t2 ON m.team2_id = t2.id
-        LEFT JOIN tournaments tr ON m.tournament_id = tr.id
-        WHERE m.status = 'completed'
-        ORDER BY m.match_date DESC, m.match_time DESC
-    ");
-    $completedMatches = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    $groupedMatches = fetchFilteredMatchesByStatus($pdo, $filterState);
+    $upcomingMatches = $groupedMatches['upcoming'];
+    $liveMatches = $groupedMatches['live'];
+    $completedMatches = $groupedMatches['completed'];
 } catch (PDOException $e) {
-    // Handle error
+    error_log('Matches listing query error: ' . $e->getMessage());
 }
 
 $page_title = "Matches";
@@ -103,19 +81,74 @@ $default_tab = !empty($liveMatches) ? 'live' : 'upcoming';
 
 <div class="container-fluid py-4"
     style="background: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 50%, #cbd5e1 100%); min-height: calc(100vh - 76px);">
-    <div class="d-flex justify-content-between align-items-center mb-3">
-        <h2 class="text-dark fw-bold m-0"><i class="fas fa-baseball-ball me-2 text-primary"></i>Matches</h2>
-        <div class="d-flex gap-2">
-            <?php if (isset($_SESSION['role']) && $_SESSION['role'] == 'player'): ?>
-                <a href="../view/view_player_profile.php?player_id=<?= (int) $_SESSION['user_id'] ?>"
-                    class="btn btn-white shadow-sm fw-bold">
-                    <i class="fas fa-user me-1 text-primary"></i>My Profile
-                </a>
-            <?php endif; ?>
-            <?php if (isset($_SESSION['role']) && $_SESSION['role'] == 'admin'): ?>
-                <a href="../admin/create_match.php" class="btn btn-primary rounded-pill px-4 shadow-sm">
-                    <i class="fas fa-plus me-1"></i>Schedule Match
-                </a>
+    <div id="matchesHeaderBar" class="matches-header-bar mb-3 mb-lg-4">
+        <h2 class="matches-page-title text-dark fw-bold m-0"><i class="fas fa-baseball-ball me-2 text-primary"></i>Matches</h2>
+        <div class="matches-header-controls">
+            <div class="matches-filters-row">
+                <div class="matches-filter-item matches-filter-tournament position-relative">
+                    <i class="fas fa-trophy text-muted matches-filter-icon" aria-hidden="true"></i>
+                    <select id="tournamentFilter" name="tournament_id"
+                        class="form-select matches-filter-select rounded-pill shadow-sm border-0"
+                        aria-label="Filter matches by tournament">
+                        <option value=""<?= $selectedTournamentId === 0 ? ' selected' : '' ?>>All Tournaments</option>
+                        <?php foreach ($filteredTournaments as $tRow): ?>
+                            <option value="<?= (int) $tRow['id'] ?>"
+                                data-year="<?= (int) ($tRow['effective_year'] ?? 0) ?>"
+                                <?= $selectedTournamentId === (int) $tRow['id'] ? 'selected' : '' ?>>
+                                <?= htmlspecialchars($tRow['tournament_name']) ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="matches-filter-item matches-filter-year position-relative">
+                    <i class="fas fa-calendar-alt text-muted matches-filter-icon" aria-hidden="true"></i>
+                    <select id="yearFilter" name="year"
+                        class="form-select matches-filter-select rounded-pill shadow-sm border-0"
+                        aria-label="Filter matches by year">
+                        <option value=""<?= $selectedYear === 0 ? ' selected' : '' ?>>All Years</option>
+                        <?php foreach ($availableYears as $yr): ?>
+                            <option value="<?= (int) $yr ?>"<?= $selectedYear === (int) $yr ? ' selected' : '' ?>><?= (int) $yr ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="matches-filter-item matches-filter-pt position-relative">
+                    <i class="fas fa-table text-muted matches-filter-icon" aria-hidden="true"></i>
+                    <select id="pointTableFilter" name="point_table_id"
+                        class="form-select matches-filter-select rounded-pill shadow-sm border-0"
+                        aria-label="Filter matches by point table">
+                        <option value=""<?= $selectedPointTableId === 0 ? ' selected' : '' ?>>All Point Tables</option>
+                        <?php foreach ($filteredPointTables as $ptRow): ?>
+                            <?php
+                            $ptLabel = (string) ($ptRow['table_name'] ?? '');
+                            $ptKey = strtolower(trim($ptLabel));
+                            if (($ptNameCounts[$ptKey] ?? 0) > 1 && !empty($ptRow['tournament_name'])) {
+                                $ptLabel .= ' (' . $ptRow['tournament_name'] . ')';
+                            }
+                            ?>
+                            <option value="<?= (int) $ptRow['id'] ?>"
+                                data-tournament-id="<?= (int) ($ptRow['tournament_id'] ?? 0) ?>"
+                                data-year="<?= (int) ($ptRow['effective_year'] ?? 0) ?>"
+                                <?= $selectedPointTableId === (int) $ptRow['id'] ? 'selected' : '' ?>>
+                                <?= htmlspecialchars($ptLabel) ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+            </div>
+            <?php if (isset($_SESSION['role']) && ($_SESSION['role'] == 'player' || $_SESSION['role'] == 'admin')): ?>
+                <div class="matches-actions-group">
+                    <?php if ($_SESSION['role'] == 'player'): ?>
+                        <a href="../view/view_player_profile.php?player_id=<?= (int) $_SESSION['user_id'] ?>"
+                            class="btn btn-white shadow-sm fw-bold rounded-pill matches-action-btn">
+                            <i class="fas fa-user me-1 text-primary"></i>My Profile
+                        </a>
+                    <?php endif; ?>
+                    <?php if ($_SESSION['role'] == 'admin'): ?>
+                        <a href="../admin/create_match.php" class="btn btn-primary rounded-pill shadow-sm fw-bold matches-action-btn">
+                            <i class="fas fa-plus me-1"></i>Schedule Match
+                        </a>
+                    <?php endif; ?>
+                </div>
             <?php endif; ?>
         </div>
     </div>
@@ -596,6 +629,102 @@ $default_tab = !empty($liveMatches) ? 'live' : 'upcoming';
         background: #fef2f2;
     }
 
+    /* Header & Filters Bar */
+    .matches-header-bar {
+        display: flex;
+        flex-direction: row;
+        justify-content: space-between;
+        align-items: safe center;
+        flex-wrap: nowrap;
+        gap: 0.9rem;
+    }
+
+    .matches-page-title {
+        white-space: nowrap;
+        flex-shrink: 0;
+        font-size: 1.55rem;
+        line-height: 1.25;
+    }
+
+    .matches-header-controls {
+        display: flex;
+        flex-direction: row;
+        align-items: safe center;
+        flex-wrap: nowrap;
+        gap: 0.6rem;
+        margin-inline-start: auto;
+        min-inline-size: 0;
+    }
+
+    .matches-filters-row {
+        display: flex;
+        flex-direction: row;
+        align-items: safe center;
+        flex-wrap: nowrap;
+        gap: 0.5rem;
+        min-inline-size: 0;
+    }
+
+    .matches-filter-item {
+        min-inline-size: 0;
+    }
+
+    .matches-filter-tournament {
+        flex: 0 1 190px;
+        min-inline-size: 130px;
+    }
+
+    .matches-filter-year {
+        flex: 0 0 128px;
+        min-inline-size: 108px;
+    }
+
+    .matches-filter-pt {
+        flex: 0 1 185px;
+        min-inline-size: 130px;
+    }
+
+    .matches-filter-icon {
+        position: absolute;
+        inset-inline-start: 13px;
+        top: 50%;
+        transform: translateY(-50%);
+        z-index: 5;
+        font-size: 0.82rem;
+        pointer-events: none;
+    }
+
+    .matches-filter-select {
+        inline-size: 100%;
+        block-size: 40px;
+        padding: 0.4rem 2rem 0.4rem 2.2rem;
+        font-size: 0.88rem;
+        font-weight: 500;
+        color: #1e293b;
+        background-color: #ffffff;
+        cursor: pointer;
+        text-overflow: ellipsis;
+    }
+
+    .matches-actions-group {
+        display: flex;
+        align-items: safe center;
+        gap: 0.5rem;
+        flex-shrink: 0;
+    }
+
+    .matches-action-btn {
+        block-size: 40px;
+        padding-inline: 1.05rem;
+        font-size: 0.88rem;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        white-space: nowrap;
+        flex-shrink: 0;
+        line-height: 1.2;
+    }
+
     /* Tab Navigation */
     .mobile-tabs-nav .btn-tab {
         border: none;
@@ -664,9 +793,59 @@ $default_tab = !empty($liveMatches) ? 'live' : 'upcoming';
             margin-right: 1rem;
         }
 
-        .d-flex.justify-content-between.align-items-center.mb-3 {
-            padding-left: 1rem;
-            padding-right: 1rem;
+        .matches-header-bar {
+            padding-inline: 1rem;
+        }
+    }
+
+    @media (max-width: 991.98px) {
+        .matches-header-bar {
+            flex-direction: column;
+            align-items: stretch;
+            gap: 0.75rem;
+        }
+
+        .matches-page-title {
+            font-size: 1.45rem;
+        }
+
+        .matches-header-controls {
+            flex-direction: column;
+            align-items: stretch;
+            margin-inline-start: 0;
+            inline-size: 100%;
+            gap: 0.6rem;
+        }
+
+        .matches-filters-row {
+            inline-size: 100%;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+        }
+
+        .matches-filter-tournament {
+            flex: 1 1 200px;
+            min-inline-size: 0;
+        }
+
+        .matches-filter-year {
+            flex: 0 0 122px;
+            min-inline-size: 112px;
+        }
+
+        .matches-filter-pt {
+            flex: 1 1 165px;
+            min-inline-size: 0;
+        }
+
+        .matches-actions-group {
+            align-self: flex-start;
+        }
+
+        .matches-action-btn {
+            block-size: 36px;
+            padding-inline: 0.95rem;
+            font-size: 0.84rem;
         }
     }
 
@@ -684,6 +863,86 @@ $default_tab = !empty($liveMatches) ? 'live' : 'upcoming';
 
         .section-header h5 {
             font-size: 1.1rem;
+        }
+
+        .matches-filter-tournament {
+            flex: 1 1 calc(100% - 130px);
+        }
+
+        .matches-filter-pt {
+            flex: 1 1 100%;
+        }
+    }
+
+    @media (max-width: 480px) {
+        .matches-page-title {
+            font-size: 1.3rem;
+        }
+
+        .matches-filter-year {
+            flex: 0 0 116px;
+            min-inline-size: 110px;
+        }
+
+        .matches-filter-tournament {
+            flex: 1 1 calc(100% - 126px);
+        }
+
+        .matches-filter-icon {
+            inset-inline-start: 11px;
+            font-size: 0.76rem;
+        }
+
+        .matches-filter-select {
+            block-size: 36px;
+            padding: 0.32rem 1.65rem 0.32rem 1.9rem;
+            font-size: 0.82rem;
+            background-size: 11px 9px;
+            background-position: right 0.55rem center;
+        }
+
+        .matches-action-btn {
+            block-size: 34px;
+            padding-inline: 0.88rem;
+            font-size: 0.8rem;
+        }
+    }
+
+    @media (max-width: 400px) {
+        .matches-page-title {
+            font-size: 1.2rem;
+        }
+
+        .matches-filters-row {
+            gap: 0.4rem;
+        }
+
+        .matches-filter-year {
+            flex: 0 0 108px;
+            min-inline-size: 104px;
+        }
+
+        .matches-filter-tournament {
+            flex: 1 1 calc(100% - 116px);
+        }
+
+        .matches-filter-icon {
+            inset-inline-start: 10px;
+            font-size: 0.72rem;
+        }
+
+        .matches-filter-select {
+            block-size: 34px;
+            padding: 0.28rem 1.45rem 0.28rem 1.72rem;
+            font-size: 0.76rem;
+            background-size: 10px 8px;
+            background-position: right 0.45rem center;
+        }
+
+        .matches-action-btn {
+            block-size: 32px;
+            padding-inline: 0.8rem;
+            font-size: 0.76rem;
         }
     }
 
@@ -708,6 +967,59 @@ $default_tab = !empty($liveMatches) ? 'live' : 'upcoming';
         document.getElementById(tabName + '-section').classList.add('active-tab');
     }
 
+    // Header filter navigation for Tournament, Year, and Point Table
+    (function () {
+        const tournamentSelect = document.getElementById('tournamentFilter');
+        const yearSelect = document.getElementById('yearFilter');
+        const pointTableSelect = document.getElementById('pointTableFilter');
+
+        function applyMatchFilters(changedSource) {
+            const params = new URLSearchParams();
+            const yearVal = yearSelect ? yearSelect.value.trim() : '';
+            let tournamentVal = tournamentSelect ? tournamentSelect.value.trim() : '';
+            let pointTableVal = pointTableSelect ? pointTableSelect.value.trim() : '';
+
+            if (changedSource === 'year' && yearVal) {
+                if (tournamentSelect) {
+                    const tOpt = tournamentSelect.options[tournamentSelect.selectedIndex];
+                    if (tOpt && tOpt.dataset.year && tOpt.dataset.year !== yearVal) {
+                        tournamentVal = '';
+                    }
+                }
+                if (pointTableSelect) {
+                    const ptOpt = pointTableSelect.options[pointTableSelect.selectedIndex];
+                    if (ptOpt && ptOpt.dataset.year && ptOpt.dataset.year !== yearVal) {
+                        pointTableVal = '';
+                    }
+                }
+            }
+
+            if (changedSource === 'tournament' && tournamentVal && pointTableSelect) {
+                const ptOpt = pointTableSelect.options[pointTableSelect.selectedIndex];
+                if (ptOpt && ptOpt.dataset.tournamentId && ptOpt.dataset.tournamentId !== tournamentVal) {
+                    pointTableVal = '';
+                }
+            }
+
+            if (tournamentVal) {
+                params.set('tournament_id', tournamentVal);
+            }
+            if (yearVal) {
+                params.set('year', yearVal);
+            }
+            if (pointTableVal) {
+                params.set('point_table_id', pointTableVal);
+            }
+
+            const qs = params.toString();
+            window.location.href = 'matches.php' + (qs ? '?' + qs : '');
+        }
+
+        tournamentSelect?.addEventListener('change', () => applyMatchFilters('tournament'));
+        yearSelect?.addEventListener('change', () => applyMatchFilters('year'));
+        pointTableSelect?.addEventListener('change', () => applyMatchFilters('point_table'));
+    })();
+
     let lastResponse = {
         upcoming: document.getElementById('upcoming-list').innerHTML,
         live: document.getElementById('live-list').innerHTML,
@@ -715,8 +1027,15 @@ $default_tab = !empty($liveMatches) ? 'live' : 'upcoming';
     };
 
     function pollMatches() {
-        console.log('Polling for match updates...');
-        fetch('get_matches_ajax.php?source=all')
+        const ajaxParams = new URLSearchParams({ source: 'all' });
+        const currentParams = new URLSearchParams(window.location.search);
+        ['tournament_id', 'year', 'point_table_id'].forEach(key => {
+            const val = currentParams.get(key);
+            if (val) {
+                ajaxParams.set(key, val);
+            }
+        });
+        fetch('get_matches_ajax.php?' + ajaxParams.toString())
             .then(response => response.json())
             .then(data => {
                 if (data.upcoming && data.upcoming !== lastResponse.upcoming) {
@@ -735,7 +1054,7 @@ $default_tab = !empty($liveMatches) ? 'live' : 'upcoming';
             .catch(err => console.error('Polling error:', err));
     }
 
-    // Poll every 10 seconds
+    // Poll every 2 seconds preserving active filters
     setInterval(pollMatches, 2000);
 
     function deleteMatch(matchId, matchCode) {
@@ -769,19 +1088,8 @@ $default_tab = !empty($liveMatches) ? 'live' : 'upcoming';
     }
 </script>
 
-<?php require_once '../includes/footer.php'; ?>ent('input');
-idInput.type = 'hidden';
-idInput.name = 'match_id';
-idInput.value = matchId;
-form.appendChild(idInput);
-document.body.appendChild(form);
-form.submit();
-}
-}
-</script>
-
-<!-- Silent Handshake Iframe for InfinityFree Security (Verified Start) -->
-<iframe src="get_matches_ajax.php?init=1" onload="if(typeof startMatchesSync === 'function') startMatchesSync()"
+<!-- Silent Handshake Iframe for InfinityFree Security -->
+<iframe src="get_matches_ajax.php?init=1" aria-hidden="true" tabindex="-1"
     style="display:none; width:0; height:0; border:0; visibility:hidden;"></iframe>
 
 <?php require_once '../includes/footer.php'; ?>
