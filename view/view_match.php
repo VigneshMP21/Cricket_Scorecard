@@ -75,9 +75,15 @@ function getTeamPlayers($pdo, $match_id, $team_id, $default_captain_id, $default
             $players = $stmt->fetchAll(PDO::FETCH_ASSOC);
         }
 
-        // Add team name to each player for the modal
-        foreach ($players as &$p) {
-            $p['team_name'] = $team_name;
+        // Deduplicate by player ID and attach team name cleanly (without dangling foreach references)
+        $unique_players = [];
+        foreach ($players as $row) {
+            $pid = (int) ($row['id'] ?? 0);
+            if ($pid <= 0 || isset($unique_players[$pid])) {
+                continue;
+            }
+            $row['team_name'] = $team_name;
+            $unique_players[$pid] = $row;
         }
 
         // Extract Captain, VC and Others
@@ -85,7 +91,7 @@ function getTeamPlayers($pdo, $match_id, $team_id, $default_captain_id, $default
         $vice_captain = null;
         $other_players = [];
 
-        foreach ($players as $p) {
+        foreach ($unique_players as $p) {
             if ($p['is_captain']) {
                 $captain = $p;
             } elseif ($p['is_vice_captain']) {
