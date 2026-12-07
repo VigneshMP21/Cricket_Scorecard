@@ -189,8 +189,7 @@ $default_tab = !empty($liveMatches) ? 'live' : 'upcoming';
                                             <div class="team-logo-container mb-2">
                                                 <img src="<?= $match['team1_logo'] ? '../uploads/teams/' . $match['team1_logo'] : '../images/default-team.png' ?>"
                                                     alt="<?= htmlspecialchars($match['team1_name']) ?>"
-                                                    class="img-fluid rounded-circle border shadow-sm"
-                                                    style="width: 50px; height: 50px; object-fit: contain;">
+                                                    class="img-fluid match-team-logo border shadow-sm">
                                             </div>
                                             <div class="team-name fw-bold text-dark text-truncate" style="font-size: 0.85rem;">
                                                 <?= htmlspecialchars($match['team1_name']) ?>
@@ -218,8 +217,7 @@ $default_tab = !empty($liveMatches) ? 'live' : 'upcoming';
                                             <div class="team-logo-container mb-2">
                                                 <img src="<?= $match['team2_logo'] ? '../uploads/teams/' . $match['team2_logo'] : '../images/default-team.png' ?>"
                                                     alt="<?= htmlspecialchars($match['team2_name']) ?>"
-                                                    class="img-fluid rounded-circle border shadow-sm"
-                                                    style="width: 50px; height: 50px; object-fit: contain;">
+                                                    class="img-fluid match-team-logo border shadow-sm">
                                             </div>
                                             <div class="team-name fw-bold text-dark text-truncate" style="font-size: 0.85rem;">
                                                 <?= htmlspecialchars($match['team2_name']) ?>
@@ -304,8 +302,7 @@ $default_tab = !empty($liveMatches) ? 'live' : 'upcoming';
                                             <div class="team-logo-container mb-2">
                                                 <img src="<?= $match['team1_logo'] ? '../uploads/teams/' . $match['team1_logo'] : '../images/default-team.png' ?>"
                                                     alt="<?= htmlspecialchars($match['team1_name']) ?>"
-                                                    class="img-fluid rounded-circle border border-2 border-white shadow-sm"
-                                                    style="width: 55px; height: 55px; object-fit: contain;">
+                                                    class="img-fluid match-team-logo match-team-logo-live border border-2 border-white shadow-sm">
                                             </div>
                                             <div class="team-name fw-bold text-dark text-truncate" style="font-size: 0.85rem;">
                                                 <?= htmlspecialchars($match['team1_name']) ?>
@@ -327,8 +324,7 @@ $default_tab = !empty($liveMatches) ? 'live' : 'upcoming';
                                             <div class="team-logo-container mb-2">
                                                 <img src="<?= $match['team2_logo'] ? '../uploads/teams/' . $match['team2_logo'] : '../images/default-team.png' ?>"
                                                     alt="<?= htmlspecialchars($match['team2_name']) ?>"
-                                                    class="img-fluid rounded-circle border border-2 border-white shadow-sm"
-                                                    style="width: 55px; height: 55px; object-fit: contain;">
+                                                    class="img-fluid match-team-logo match-team-logo-live border border-2 border-white shadow-sm">
                                             </div>
                                             <div class="team-name fw-bold text-dark text-truncate" style="font-size: 0.85rem;">
                                                 <?= htmlspecialchars($match['team2_name']) ?>
@@ -410,8 +406,8 @@ $default_tab = !empty($liveMatches) ? 'live' : 'upcoming';
                                         <div class="col-4">
                                             <img src="<?= $match['team1_logo'] ? '../uploads/teams/' . $match['team1_logo'] : '../images/default-team.png' ?>"
                                                 alt="<?= htmlspecialchars($match['team1_name']) ?>"
-                                                class="img-fluid rounded-circle border mb-1"
-                                                style="width: 40px; height: 40px; object-fit: contain; <?= ($match['winner_id'] == $match['team1_id']) ? 'border: 2px solid #198754;' : '' ?>">
+                                                class="img-fluid match-team-logo match-team-logo-completed border mb-1"
+                                                style="<?= ($match['winner_id'] == $match['team1_id']) ? 'border: 2px solid #198754 !important;' : '' ?>">
                                             <div
                                                 class="small fw-bold text-truncate <?= ($match['winner_id'] == $match['team1_id']) ? 'text-success' : 'text-muted' ?>">
                                                 <?= htmlspecialchars($match['team1_name']) ?>
@@ -429,8 +425,8 @@ $default_tab = !empty($liveMatches) ? 'live' : 'upcoming';
                                         <div class="col-4">
                                             <img src="<?= $match['team2_logo'] ? '../uploads/teams/' . $match['team2_logo'] : '../images/default-team.png' ?>"
                                                 alt="<?= htmlspecialchars($match['team2_name']) ?>"
-                                                class="img-fluid rounded-circle border mb-1"
-                                                style="width: 40px; height: 40px; object-fit: contain; <?= ($match['winner_id'] == $match['team2_id']) ? 'border: 2px solid #198754;' : '' ?>">
+                                                class="img-fluid match-team-logo match-team-logo-completed border mb-1"
+                                                style="<?= ($match['winner_id'] == $match['team2_id']) ? 'border: 2px solid #198754 !important;' : '' ?>">
                                             <div
                                                 class="small fw-bold text-truncate <?= ($match['winner_id'] == $match['team2_id']) ? 'text-success' : 'text-muted' ?>">
                                                 <?= htmlspecialchars($match['team2_name']) ?>
@@ -533,6 +529,26 @@ $default_tab = !empty($liveMatches) ? 'live' : 'upcoming';
     .match-card:hover {
         transform: translateY(-3px);
         box-shadow: 0 10px 20px rgba(0, 0, 0, 0.08) !important;
+    }
+
+    .match-team-logo {
+        width: 72px;
+        height: 72px;
+        aspect-ratio: 1 / 1;
+        object-fit: contain;
+        border-radius: 8px;
+        background-color: #ffffff;
+        padding: 4px;
+    }
+
+    .match-team-logo-live {
+        width: 76px;
+        height: 76px;
+    }
+
+    .match-team-logo-completed {
+        width: 60px;
+        height: 60px;
     }
 
     /* Live Card Specifics */
@@ -897,6 +913,21 @@ $default_tab = !empty($liveMatches) ? 'live' : 'upcoming';
             block-size: 31px;
             padding-inline: 0.72rem;
             font-size: 0.75rem;
+        }
+
+        .match-team-logo {
+            width: 64px !important;
+            height: 64px !important;
+        }
+
+        .match-team-logo-live {
+            width: 68px !important;
+            height: 68px !important;
+        }
+
+        .match-team-logo-completed {
+            width: 54px !important;
+            height: 54px !important;
         }
     }
 

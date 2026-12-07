@@ -78,8 +78,8 @@ function renderUpcoming($match, $is_admin)
             <div class="row align-items-center text-center">
                 <div class="col-4">
                     <img src="<?= $match['team1_logo'] ? '../uploads/teams/' . $match['team1_logo'] : '../images/default-team.png' ?>"
-                        class="img-fluid rounded-circle border shadow-sm"
-                        style="width: 50px; height: 50px; object-fit: contain;">
+                        class="img-fluid match-team-logo border shadow-sm"
+                        style="width: 72px; height: 72px; object-fit: contain; border-radius: 8px; background: #fff; padding: 4px;">
                     <div class="team-name fw-bold text-dark text-truncate mt-2" style="font-size: 0.85rem;">
                         <?= htmlspecialchars($match['team1_name']) ?>
                     </div>
@@ -96,8 +96,8 @@ function renderUpcoming($match, $is_admin)
                 </div>
                 <div class="col-4">
                     <img src="<?= $match['team2_logo'] ? '../uploads/teams/' . $match['team2_logo'] : '../images/default-team.png' ?>"
-                        class="img-fluid rounded-circle border shadow-sm"
-                        style="width: 50px; height: 50px; object-fit: contain;">
+                        class="img-fluid match-team-logo border shadow-sm"
+                        style="width: 72px; height: 72px; object-fit: contain; border-radius: 8px; background: #fff; padding: 4px;">
                     <div class="team-name fw-bold text-dark text-truncate mt-2" style="font-size: 0.85rem;">
                         <?= htmlspecialchars($match['team2_name']) ?>
                     </div>
@@ -148,8 +148,8 @@ function renderLive($match, $is_admin, $source)
             <div class="row align-items-center text-center">
                 <div class="col-4">
                     <img src="<?= $match['team1_logo'] ? '../uploads/teams/' . $match['team1_logo'] : '../images/default-team.png' ?>"
-                        class="img-fluid rounded-circle border border-2 border-white shadow-sm"
-                        style="width: 55px; height: 55px; object-fit: contain;">
+                        class="img-fluid match-team-logo match-team-logo-live border border-2 border-white shadow-sm"
+                        style="width: 76px; height: 76px; object-fit: contain; border-radius: 8px; background: #fff; padding: 4px;">
                     <div class="team-name fw-bold text-dark text-truncate mt-2" style="font-size: 0.85rem;">
                         <?= htmlspecialchars($match['team1_name']) ?>
                     </div>
@@ -160,8 +160,8 @@ function renderLive($match, $is_admin, $source)
                 </div>
                 <div class="col-4">
                     <img src="<?= $match['team2_logo'] ? '../uploads/teams/' . $match['team2_logo'] : '../images/default-team.png' ?>"
-                        class="img-fluid rounded-circle border border-2 border-white shadow-sm"
-                        style="width: 55px; height: 55px; object-fit: contain;">
+                        class="img-fluid match-team-logo match-team-logo-live border border-2 border-white shadow-sm"
+                        style="width: 76px; height: 76px; object-fit: contain; border-radius: 8px; background: #fff; padding: 4px;">
                     <div class="team-name fw-bold text-dark text-truncate mt-2" style="font-size: 0.85rem;">
                         <?= htmlspecialchars($match['team2_name']) ?>
                     </div>
@@ -213,8 +213,8 @@ function renderCompleted($match, $is_admin)
             <div class="row align-items-center text-center mb-3">
                 <div class="col-4">
                     <img src="<?= $match['team1_logo'] ? '../uploads/teams/' . $match['team1_logo'] : '../images/default-team.png' ?>"
-                        class="img-fluid rounded-circle border mb-1"
-                        style="width: 40px; height: 40px; object-fit: contain; <?= ($match['winner_id'] == $match['team1_id']) ? 'border: 2px solid #198754;' : '' ?>">
+                        class="img-fluid match-team-logo match-team-logo-completed border mb-1"
+                        style="width: 60px; height: 60px; object-fit: contain; border-radius: 8px; background: #fff; padding: 4px; <?= ($match['winner_id'] == $match['team1_id']) ? 'border: 2px solid #198754 !important;' : '' ?>">
                     <div
                         class="small fw-bold text-truncate <?= ($match['winner_id'] == $match['team1_id']) ? 'text-success' : 'text-muted' ?>">
                         <?= htmlspecialchars($match['team1_name']) ?>
@@ -228,8 +228,8 @@ function renderCompleted($match, $is_admin)
                 </div>
                 <div class="col-4">
                     <img src="<?= $match['team2_logo'] ? '../uploads/teams/' . $match['team2_logo'] : '../images/default-team.png' ?>"
-                        class="img-fluid rounded-circle border mb-1"
-                        style="width: 40px; height: 40px; object-fit: contain; <?= ($match['winner_id'] == $match['team2_id']) ? 'border: 2px solid #198754;' : '' ?>">
+                        class="img-fluid match-team-logo match-team-logo-completed border mb-1"
+                        style="width: 60px; height: 60px; object-fit: contain; border-radius: 8px; background: #fff; padding: 4px; <?= ($match['winner_id'] == $match['team2_id']) ? 'border: 2px solid #198754 !important;' : '' ?>">
                     <div
                         class="small fw-bold text-truncate <?= ($match['winner_id'] == $match['team2_id']) ? 'text-success' : 'text-muted' ?>">
                         <?= htmlspecialchars($match['team2_name']) ?>
