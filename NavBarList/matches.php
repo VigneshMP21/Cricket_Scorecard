@@ -1021,12 +1021,47 @@ $default_tab = !empty($liveMatches) ? 'live' : 'upcoming';
     })();
 
     let lastResponse = {
-        upcoming: document.getElementById('upcoming-list').innerHTML,
-        live: document.getElementById('live-list').innerHTML,
-        completed: document.getElementById('completed-list').innerHTML
+        upcoming: document.getElementById('upcoming-list').innerHTML.trim(),
+        live: document.getElementById('live-list').innerHTML.trim(),
+        completed: document.getElementById('completed-list').innerHTML.trim()
     };
 
-    function pollMatches() {
+    const BASE_POLL_INTERVAL_MS = 5000;
+    const MAX_POLL_BACKOFF_MS = 30000;
+    let currentPollDelayMs = BASE_POLL_INTERVAL_MS;
+    let pollTimerId = null;
+    let isPolling = false;
+    let lastHandshakeAt = 0;
+
+    function refreshSecurityHandshake() {
+        const now = Date.now();
+        if (now - lastHandshakeAt < 10000) {
+            return;
+        }
+        lastHandshakeAt = now;
+        const frame = document.getElementById('matchesHandshakeFrame');
+        if (frame) {
+            frame.src = 'get_matches_ajax.php?init=1&t=' + now;
+        }
+    }
+
+    function scheduleNextPoll(delayMs = currentPollDelayMs) {
+        if (pollTimerId) {
+            clearTimeout(pollTimerId);
+        }
+        pollTimerId = setTimeout(pollMatches, delayMs);
+    }
+
+    async function pollMatches() {
+        if (isPolling) {
+            return;
+        }
+        if (document.hidden) {
+            scheduleNextPoll(currentPollDelayMs);
+            return;
+        }
+
+        isPolling = true;
         const ajaxParams = new URLSearchParams({ source: 'all' });
         const currentParams = new URLSearchParams(window.location.search);
         ['tournament_id', 'year', 'point_table_id'].forEach(key => {
@@ -1035,27 +1070,63 @@ $default_tab = !empty($liveMatches) ? 'live' : 'upcoming';
                 ajaxParams.set(key, val);
             }
         });
-        fetch('get_matches_ajax.php?' + ajaxParams.toString())
-            .then(response => response.json())
-            .then(data => {
-                if (data.upcoming && data.upcoming !== lastResponse.upcoming) {
-                    document.getElementById('upcoming-list').innerHTML = data.upcoming;
-                    lastResponse.upcoming = data.upcoming;
+
+        try {
+            const response = await fetch('get_matches_ajax.php?' + ajaxParams.toString(), {
+                credentials: 'same-origin',
+                headers: {
+                    'Accept': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest'
                 }
-                if (data.live && data.live !== lastResponse.live) {
-                    document.getElementById('live-list').innerHTML = data.live;
-                    lastResponse.live = data.live;
+            });
+
+            const contentType = (response.headers.get('content-type') || '').toLowerCase();
+            const rawText = await response.text();
+            const trimmed = rawText.trim();
+
+            if (!response.ok || trimmed.startsWith('<') || !contentType.includes('application/json')) {
+                if (/aes\.js|__test|<html/i.test(trimmed)) {
+                    refreshSecurityHandshake();
                 }
-                if (data.completed && data.completed !== lastResponse.completed) {
-                    document.getElementById('completed-list').innerHTML = data.completed;
-                    lastResponse.completed = data.completed;
-                }
-            })
-            .catch(err => console.error('Polling error:', err));
+                currentPollDelayMs = Math.min(currentPollDelayMs * 2, MAX_POLL_BACKOFF_MS);
+                return;
+            }
+
+            const data = JSON.parse(trimmed);
+            if (data && data.error) {
+                currentPollDelayMs = Math.min(currentPollDelayMs * 2, MAX_POLL_BACKOFF_MS);
+                return;
+            }
+
+            currentPollDelayMs = BASE_POLL_INTERVAL_MS;
+
+            if (data.upcoming && data.upcoming.trim() !== lastResponse.upcoming) {
+                document.getElementById('upcoming-list').innerHTML = data.upcoming;
+                lastResponse.upcoming = data.upcoming.trim();
+            }
+            if (data.live && data.live.trim() !== lastResponse.live) {
+                document.getElementById('live-list').innerHTML = data.live;
+                lastResponse.live = data.live.trim();
+            }
+            if (data.completed && data.completed.trim() !== lastResponse.completed) {
+                document.getElementById('completed-list').innerHTML = data.completed;
+                lastResponse.completed = data.completed.trim();
+            }
+        } catch (err) {
+            currentPollDelayMs = Math.min(currentPollDelayMs * 2, MAX_POLL_BACKOFF_MS);
+            console.warn('Polling retry scheduled:', err && err.message ? err.message : err);
+        } finally {
+            isPolling = false;
+            scheduleNextPoll(currentPollDelayMs);
+        }
     }
 
-    // Poll every 2 seconds preserving active filters
-    setInterval(pollMatches, 2000);
+    document.addEventListener('visibilitychange', function () {
+        if (!document.hidden) {
+            currentPollDelayMs = BASE_POLL_INTERVAL_MS;
+            pollMatches();
+        }
+    });
 
     function deleteMatch(matchId, matchCode) {
         if (confirm(`Are you sure you want to delete match "${matchCode}"? This action cannot be undone.`)) {
@@ -1089,7 +1160,14 @@ $default_tab = !empty($liveMatches) ? 'live' : 'upcoming';
 </script>
 
 <!-- Silent Handshake Iframe for InfinityFree Security -->
-<iframe src="get_matches_ajax.php?init=1" aria-hidden="true" tabindex="-1"
+<iframe id="matchesHandshakeFrame" src="get_matches_ajax.php?init=1" aria-hidden="true" tabindex="-1"
+    onload="if (!pollTimerId) scheduleNextPoll(1500);"
     style="display:none; width:0; height:0; border:0; visibility:hidden;"></iframe>
+<script>
+    // Fallback start if iframe load takes longer or is blocked
+    if (!pollTimerId) {
+        scheduleNextPoll(BASE_POLL_INTERVAL_MS);
+    }
+</script>
 
 <?php require_once '../includes/footer.php'; ?>

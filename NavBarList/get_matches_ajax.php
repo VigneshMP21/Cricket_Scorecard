@@ -1,20 +1,31 @@
 <?php
+ob_start();
 require_once '../includes/db.php';
 require_once '../includes/match_helpers.php';
 if (session_status() === PHP_SESSION_NONE)
     session_start();
 
+header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+
+if (isset($_GET['init'])) {
+    if (ob_get_level() > 0) {
+        ob_clean();
+    }
+    echo json_encode(['ok' => true]);
+    exit();
+}
+
 $source = isset($_GET['source']) ? $_GET['source'] : 'all'; // 'all' or 'my'
 $user_id = isset($_SESSION['user_id']) ? (int) $_SESSION['user_id'] : 0;
 $is_admin = (isset($_SESSION['role']) && $_SESSION['role'] === 'admin');
-
-$filterState = buildMatchListingFilterState($pdo, $_GET);
 
 $upcomingMatches = [];
 $liveMatches = [];
 $completedMatches = [];
 
 try {
+    $filterState = buildMatchListingFilterState($pdo, $_GET);
     if ($source === 'my' && $user_id > 0) {
         // Personal matches logic from my_matches.php
         $stmt = $pdo->prepare("
@@ -39,8 +50,13 @@ try {
     $upcomingMatches = $grouped['upcoming'];
     $liveMatches = $grouped['live'];
     $completedMatches = $grouped['completed'];
-} catch (Exception $e) {
-    die(json_encode(['error' => $e->getMessage()]));
+} catch (Throwable $e) {
+    if (ob_get_level() > 0) {
+        ob_clean();
+    }
+    http_response_code(500);
+    echo json_encode(['error' => $e->getMessage()], JSON_INVALID_UTF8_SUBSTITUTE);
+    exit();
 }
 
 // Function to render Upcoming match card
@@ -285,9 +301,11 @@ if (empty($completedMatches)) {
     $completedHtml .= '</div>';
 }
 
-header('Content-Type: application/json');
+if (ob_get_level() > 0) {
+    ob_clean();
+}
 echo json_encode([
     'upcoming' => $upcomingHtml,
     'live' => $liveHtml,
     'completed' => $completedHtml
-]);
+], JSON_INVALID_UTF8_SUBSTITUTE);
