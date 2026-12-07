@@ -310,6 +310,34 @@ require_once '../includes/header.php';
         letter-spacing: 0.02em;
         transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
         border: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        white-space: nowrap;
+    }
+
+    @media (max-width: 480px) {
+        .btn-action {
+            padding: 0.54rem 1rem;
+            font-size: 0.84rem;
+            white-space: nowrap;
+        }
+    }
+
+    @media (max-width: 400px) {
+        .card-body {
+            padding: 1.25rem !important;
+        }
+
+        .btn-action {
+            padding: 0.42rem 0.72rem;
+            font-size: 0.75rem;
+            white-space: nowrap;
+        }
+
+        .btn-action i {
+            margin-right: 0.35rem !important;
+        }
     }
 
     .btn-save {
@@ -566,7 +594,7 @@ require_once '../includes/header.php';
                             </div>
 
                             <!-- Actions -->
-                            <div class="d-flex justify-content-between align-items-center pt-3 mt-4 border-top">
+                            <div class="d-flex justify-content-between align-items-center gap-2 pt-3 mt-4 border-top">
                                 <a href="../NavBarList/matches.php" class="btn btn-action btn-back">
                                     <i class="fas fa-arrow-left me-2"></i>Back to Matches
                                 </a>
