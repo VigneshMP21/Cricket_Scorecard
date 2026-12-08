@@ -64,9 +64,19 @@ try {
         $saved_squad = isset($_SESSION['match_setup'][$match_id]['team2']) ? $_SESSION['match_setup'][$match_id]['team2'] : [];
     }
 
-    $stmt = $pdo->prepare("SELECT team_name, team_logo FROM teams WHERE id = ?");
+    // Ignore stale session squad if toss winner/team changed for this step
+    if (!empty($saved_squad) && isset($saved_squad['team_id']) && (int) $saved_squad['team_id'] !== (int) $current_team_id) {
+        $saved_squad = [];
+    }
+
+    $stmt = $pdo->prepare("SELECT team_name, team_logo, captain_id, vice_captain_id FROM teams WHERE id = ?");
     $stmt->execute([$current_team_id]);
     $current_team = $stmt->fetch(PDO::FETCH_ASSOC);
+
+    if (!$current_team) {
+        header("Location: ../../NavBarList/matches.php");
+        exit();
+    }
 
     // Fetch players for the current team
     $stmt = $pdo->prepare("
@@ -83,10 +93,32 @@ try {
     die("Error: " . $e->getMessage());
 }
 
-// Prepare pre-selected data for JS
-$preselected_players = isset($saved_squad['players']) ? json_encode($saved_squad['players']) : '[]';
-$preselected_captain = isset($saved_squad['captain_id']) ? $saved_squad['captain_id'] : '';
-$preselected_vc = isset($saved_squad['vice_captain_id']) ? $saved_squad['vice_captain_id'] : '';
+// Prepare pre-selected data for view & JS
+$player_id_set = [];
+$all_player_ids = [];
+foreach ($players as $p) {
+    $pid = (int) $p['id'];
+    $player_id_set[$pid] = true;
+    $all_player_ids[] = $pid;
+}
+
+$has_saved_squad = !empty($saved_squad) && !empty($saved_squad['players']);
+if ($has_saved_squad) {
+    $saved_players_arr = array_map('intval', (array) $saved_squad['players']);
+    $preselected_captain = !empty($saved_squad['captain_id']) ? (int) $saved_squad['captain_id'] : '';
+    $preselected_vc = !empty($saved_squad['vice_captain_id']) ? (int) $saved_squad['vice_captain_id'] : '';
+} else {
+    $assigned_captain = !empty($current_team['captain_id']) ? (int) $current_team['captain_id'] : 0;
+    $assigned_vc = !empty($current_team['vice_captain_id']) ? (int) $current_team['vice_captain_id'] : 0;
+
+    $preselected_captain = ($assigned_captain > 0 && isset($player_id_set[$assigned_captain])) ? $assigned_captain : '';
+    $preselected_vc = ($assigned_vc > 0 && isset($player_id_set[$assigned_vc]) && $assigned_vc !== $preselected_captain) ? $assigned_vc : '';
+
+    // Auto-select all players only when the team has exactly 11 players; keep empty for 12+ players
+    $saved_players_arr = (count($players) === 11) ? $all_player_ids : [];
+}
+
+$preselected_players = json_encode($saved_players_arr);
 
 $page_title = "Team Selection - " . htmlspecialchars($current_team['team_name']);
 require_once '../../includes/header.php';
@@ -175,9 +207,9 @@ require_once '../../includes/header.php';
                                     class="form-select form-select-lg rounded-3" required>
                                     <option value="">Choose Captain...</option>
                                     <?php foreach ($players as $player): ?>
-                                        <option value="<?= $player['id'] ?>"
+                                        <option value="<?= (int) $player['id'] ?>"
                                             data-role="<?= htmlspecialchars($player['playing_role']) ?>"
-                                            <?= $preselected_captain == $player['id'] ? 'selected' : '' ?>>
+                                            <?= ($preselected_captain !== '' && (int) $preselected_captain === (int) $player['id']) ? 'selected' : '' ?>>
                                             <?= htmlspecialchars($player['name']) ?>
                                             (<?= htmlspecialchars($player['playing_role']) ?>)
                                         </option>
@@ -195,9 +227,9 @@ require_once '../../includes/header.php';
                                     class="form-select form-select-lg rounded-3" required>
                                     <option value="">Choose Vice-Captain...</option>
                                     <?php foreach ($players as $player): ?>
-                                        <option value="<?= $player['id'] ?>"
+                                        <option value="<?= (int) $player['id'] ?>"
                                             data-role="<?= htmlspecialchars($player['playing_role']) ?>"
-                                            <?= $preselected_vc == $player['id'] ? 'selected' : '' ?>>
+                                            <?= ($preselected_vc !== '' && (int) $preselected_vc === (int) $player['id']) ? 'selected' : '' ?>>
                                             <?= htmlspecialchars($player['name']) ?>
                                             (<?= htmlspecialchars($player['playing_role']) ?>)
                                         </option>
@@ -220,9 +252,8 @@ require_once '../../includes/header.php';
                     <div class="card-body p-0">
                         <div class="list-group list-group-flush" id="playerList">
                             <?php
-                            $saved_players_arr = isset($saved_squad['players']) ? $saved_squad['players'] : [];
                             foreach ($players as $player):
-                                $is_selected = in_array($player['id'], $saved_players_arr);
+                                $is_selected = in_array((int) $player['id'], $saved_players_arr, true);
                                 ?>
                                 <div class="list-group-item p-3 player-item <?= $is_selected ? 'selected' : '' ?>"
                                     data-player-id="<?= $player['id'] ?>">
