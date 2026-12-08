@@ -26,86 +26,202 @@ if (!function_exists('generate_match_started_notification_banner')) {
         $teamA_logo = htmlspecialchars((string) ($data['teamA_logo'] ?? ''), ENT_QUOTES, 'UTF-8');
         $teamB_logo = htmlspecialchars((string) ($data['teamB_logo'] ?? ''), ENT_QUOTES, 'UTF-8');
         $teamA_color = htmlspecialchars((string) ($data['teamA_color'] ?? '#f59e0b'), ENT_QUOTES, 'UTF-8');
-        $teamB_color = htmlspecialchars((string) ($data['teamB_color'] ?? '#ef4444'), ENT_QUOTES, 'UTF-8');
+        $teamB_color = htmlspecialchars((string) ($data['teamB_color'] ?? '#38bdf8'), ENT_QUOTES, 'UTF-8');
         $venue = htmlspecialchars((string) ($data['venue'] ?? 'Venue TBA'), ENT_QUOTES, 'UTF-8');
         $match_type = htmlspecialchars((string) ($data['match_type'] ?? 'League'), ENT_QUOTES, 'UTF-8');
         $location_icon = build_notification_banner_icon('location');
+        $trophy_icon = build_notification_banner_icon('trophy');
+        $stadium_bg = "https://res.cloudinary.com/" . ($_ENV['CLOUDINARY_CLOUD_NAME'] ?? 'dffnuolqw') . "/image/upload/v1777031427/Night-Lights-at-Narendra-Modi-Stadium_cbq1o1.webp";
 
         $html = "
         <div class='banner-container'>
-            <div class='tournament-tag'>{$tournament_name}</div>
-            <div class='toss-tag'>{$toss_details}</div>
-            <div class='match-main'>
-                <div class='team-box'>
-                    <div class='logo-wrapper teamA-border'><img src='{$teamA_logo}' alt='Team A logo' /></div>
-                    <div class='team-name teamA-color'>{$teamA_name}</div>
+            <div class='bg-scrim'></div>
+            <div class='frame-border'></div>
+            <div class='banner-content'>
+                <div class='top-bar'>
+                    <div class='tournament-tag'>
+                        <span class='tag-icon'>{$trophy_icon}</span>
+                        <span>{$tournament_name}</span>
+                    </div>
+                    <div class='live-pill'>
+                        <span class='live-dot'></span>
+                        <span>MATCH STARTED</span>
+                    </div>
                 </div>
-                <div class='vs-box'>
-                    <div class='vs-text'>VS</div>
-                    <div class='match-type'>{$match_type}</div>
+
+                <div class='toss-banner'>
+                    <span class='toss-accent'>TOSS</span>
+                    <span class='toss-text'>{$toss_details}</span>
                 </div>
-                <div class='team-box'>
-                    <div class='logo-wrapper teamB-border'><img src='{$teamB_logo}' alt='Team B logo' /></div>
-                    <div class='team-name teamB-color'>{$teamB_name}</div>
+
+                <div class='match-arena'>
+                    <div class='team-panel teamA-panel'>
+                        <div class='logo-ring teamA-ring'>
+                            <div class='logo-wrapper'>
+                                <img src='{$teamA_logo}' alt='Team A logo' />
+                            </div>
+                        </div>
+                        <div class='team-name'>{$teamA_name}</div>
+                        <div class='team-accent teamA-accent'></div>
+                    </div>
+
+                    <div class='vs-hub'>
+                        <div class='vs-badge'>VS</div>
+                        <div class='match-type-pill'>{$match_type}</div>
+                    </div>
+
+                    <div class='team-panel teamB-panel'>
+                        <div class='logo-ring teamB-ring'>
+                            <div class='logo-wrapper'>
+                                <img src='{$teamB_logo}' alt='Team B logo' />
+                            </div>
+                        </div>
+                        <div class='team-name'>{$teamB_name}</div>
+                        <div class='team-accent teamB-accent'></div>
+                    </div>
                 </div>
-            </div>
-            <div class='match-footer'>
-                <div class='footer-item'>{$location_icon}<span>{$venue}</span></div>
+
+                <div class='match-footer'>
+                    <div class='footer-pill'>
+                        {$location_icon}
+                        <span>{$venue}</span>
+                    </div>
+                </div>
             </div>
         </div>";
 
         $css = "
-        @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&display=swap');
+        @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700;800;900&display=swap');
         * { margin: 0; padding: 0; box-sizing: border-box; }
-        body { width: 800px; height: 450px; font-family: 'Outfit', sans-serif; }
+        body { width: 800px; height: 450px; font-family: 'Outfit', sans-serif; background: #050b16; overflow: hidden; }
         .banner-container {
-            width: 800px; height: 450px; color: white; position: relative; overflow: hidden;
-            display: flex; flex-direction: column; align-items: center; padding: 30px;
+            width: 800px; height: 450px; color: #f8fafc; position: relative; overflow: hidden;
             background:
-                radial-gradient(circle at top right, rgba(251, 191, 36, 0.24), transparent 30%),
-                radial-gradient(circle at bottom left, rgba(56, 189, 248, 0.18), transparent 36%),
-                linear-gradient(140deg, #07111f 0%, #112c45 54%, #07111a 100%);
+                radial-gradient(circle at 18% 52%, rgba(239, 68, 68, 0.16), transparent 36%),
+                radial-gradient(circle at 82% 52%, rgba(56, 189, 248, 0.16), transparent 36%),
+                radial-gradient(circle at 50% 8%, rgba(251, 191, 36, 0.18), transparent 40%),
+                linear-gradient(155deg, #071121 0%, #0d1d35 50%, #050c18 100%);
         }
         .banner-container::before {
             content: ''; position: absolute; inset: 0;
-            background:
-                linear-gradient(120deg, rgba(2, 6, 23, 0.3), rgba(2, 6, 23, 0.72)),
-                url('https://res.cloudinary.com/" . ($_ENV['CLOUDINARY_CLOUD_NAME'] ?? 'dffnuolqw') . "/image/upload/v1777031427/Night-Lights-at-Narendra-Modi-Stadium_cbq1o1.webp') center/cover no-repeat;
-            opacity: 0.46; z-index: 0;
+            background: url('{$stadium_bg}') center/cover no-repeat;
+            opacity: 0.34; z-index: 0;
         }
-        .tournament-tag, .toss-tag, .match-main, .match-footer { position: relative; z-index: 1; }
+        .bg-scrim {
+            position: absolute; inset: 0; z-index: 1;
+            background: linear-gradient(180deg, rgba(4, 9, 20, 0.72) 0%, rgba(7, 15, 30, 0.56) 50%, rgba(4, 9, 20, 0.88) 100%);
+        }
+        .frame-border {
+            position: absolute; inset: 12px; z-index: 2; border-radius: 18px;
+            border: 1px solid rgba(255, 255, 255, 0.12); pointer-events: none;
+        }
+        .banner-content {
+            position: relative; z-index: 3; width: 100%; height: 100%;
+            display: flex; flex-direction: column; justify-content: space-between;
+            padding: 24px 34px 22px;
+        }
+        .top-bar {
+            display: flex; align-items: center; justify-content: center; gap: 12px;
+        }
         .tournament-tag {
-            background: rgba(0,0,0,0.68); padding: 6px 20px; border-radius: 50px; font-weight: 600;
-            font-size: 14px; color: #fbbf24; text-transform: uppercase; letter-spacing: 2px;
-            border: 1px solid rgba(251, 191, 36, 0.3); margin-bottom: 8px;
+            display: inline-flex; align-items: center; gap: 7px;
+            background: rgba(15, 23, 42, 0.82); padding: 6px 16px; border-radius: 999px;
+            font-weight: 700; font-size: 12.5px; color: #fde68a; text-transform: uppercase; letter-spacing: 1.8px;
+            border: 1px solid rgba(251, 191, 36, 0.4); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
         }
-        .toss-tag {
-            background: rgba(16, 185, 129, 0.18); padding: 4px 15px; border-radius: 10px; font-weight: 700;
-            font-size: 16px; color: #34d399; border: 1px solid rgba(52, 211, 153, 0.34);
-            margin-bottom: 15px; text-transform: capitalize;
+        .tag-icon { display: inline-flex; width: 15px; height: 15px; }
+        .tag-icon svg { width: 15px; height: 15px; }
+        .live-pill {
+            display: inline-flex; align-items: center; gap: 7px;
+            background: rgba(239, 68, 68, 0.18); padding: 6px 14px; border-radius: 999px;
+            font-weight: 800; font-size: 11.5px; color: #fecaca; letter-spacing: 1.5px;
+            border: 1px solid rgba(248, 113, 113, 0.45);
         }
-        .match-main { display: flex; align-items: center; justify-content: space-around; width: 100%; flex-grow: 1; }
-        .team-box { text-align: center; width: 250px; }
+        .live-dot {
+            width: 8px; height: 8px; border-radius: 50%; background: #ef4444;
+            box-shadow: 0 0 8px rgba(239, 68, 68, 0.9);
+        }
+        .toss-banner {
+            display: flex; align-items: center; justify-content: center; gap: 10px;
+            margin: 10px auto 6px; padding: 7px 18px; border-radius: 999px; max-width: 700px;
+            background: rgba(6, 78, 59, 0.52); border: 1px solid rgba(52, 211, 153, 0.4);
+            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+        }
+        .toss-accent {
+            background: #10b981; color: #052e16; font-size: 10.5px; font-weight: 800;
+            padding: 2px 8px; border-radius: 999px; letter-spacing: 1px; flex-shrink: 0;
+        }
+        .toss-text {
+            font-size: 14px; font-weight: 600; color: #ecfdf5; letter-spacing: 0.2px;
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+        .match-arena {
+            display: flex; align-items: flex-start; justify-content: space-between; gap: 18px;
+            flex: 1; padding: 20px 20px 14px; margin: 6px 0;
+            background: linear-gradient(180deg, rgba(15, 23, 42, 0.54) 0%, rgba(15, 23, 42, 0.30) 100%);
+            border: 1px solid rgba(255, 255, 255, 0.10); border-radius: 18px;
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+        }
+        .team-panel {
+            flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+            text-align: center; min-width: 0; padding: 0 8px;
+        }
+        .logo-ring {
+            width: 144px; height: 144px; border-radius: 50%; padding: 4px; flex-shrink: 0;
+            display: flex; align-items: center; justify-content: center;
+            margin: 0 auto 12px; background: rgba(15, 23, 42, 0.65);
+            box-shadow: 0 12px 28px rgba(0, 0, 0, 0.6);
+        }
+        .teamA-ring { border: 3px solid {$teamA_color}; }
+        .teamB-ring { border: 3px solid {$teamB_color}; }
         .logo-wrapper {
-            width: 120px; height: 120px; background: rgba(255,255,255,0.1); border-radius: 50%;
-            display: flex; align-items: center; justify-content: center; margin: 0 auto 12px;
-            box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+            width: 130px; height: 130px; border-radius: 50%; overflow: hidden; flex-shrink: 0;
+            background: #ffffff; display: flex; align-items: center; justify-content: center;
+            padding: 15px;
         }
-        .teamA-border { border: 3px solid {$teamA_color}; }
-        .teamB-border { border: 3px solid {$teamB_color}; }
-        .logo-wrapper img { width: 90px; height: 90px; object-fit: contain; }
-        .team-name { font-size: 28px; font-weight: 800; text-shadow: 2px 2px 4px rgba(0,0,0,0.8); }
-        .teamA-color { color: {$teamA_color}; }
-        .teamB-color { color: {$teamB_color}; }
-        .vs-box { text-align: center; }
-        .vs-text { font-size: 60px; font-weight: 900; color: #ef4444; line-height: 1; text-shadow: 0 0 20px rgba(239, 68, 68, 0.5); }
-        .match-type { font-size: 14px; color: white; font-weight: 600; text-transform: uppercase; margin-top: 5px; }
+        .logo-wrapper img {
+            width: 100%; height: 100%; object-fit: contain; display: block;
+        }
+        .team-name {
+            font-size: 21px; font-weight: 800; line-height: 1.2; color: #ffffff;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.75);
+            max-width: 248px; min-height: 50px; word-wrap: break-word;
+            display: flex; align-items: center; justify-content: center;
+        }
+        .team-accent {
+            width: 52px; height: 4px; border-radius: 999px; margin-top: 8px;
+        }
+        .teamA-accent { background: {$teamA_color}; }
+        .teamB-accent { background: {$teamB_color}; }
+        .vs-hub {
+            display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+            flex-shrink: 0; width: 150px; gap: 12px; padding-top: 38px;
+        }
+        .vs-badge {
+            width: 68px; height: 68px; border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 27px; font-weight: 900; letter-spacing: 1px; color: #ffffff;
+            background: linear-gradient(135deg, #ef4444 0%, #b91c1c 100%);
+            border: 2px solid rgba(255, 255, 255, 0.35);
+            box-shadow: 0 0 0 6px rgba(239, 68, 68, 0.16), 0 10px 24px rgba(0, 0, 0, 0.5);
+        }
+        .match-type-pill {
+            background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.22);
+            color: #e2e8f0; padding: 5px 14px; border-radius: 999px;
+            font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 1.4px;
+            white-space: nowrap;
+        }
         .match-footer {
-            display: flex; justify-content: center; width: 100%; padding: 14px 16px;
-            background: rgba(5,10,20,0.68); border-radius: 14px; border: 1px solid rgba(255,255,255,0.1);
+            display: flex; justify-content: center; width: 100%; padding-top: 4px;
         }
-        .footer-item { font-size: 18px; color: white; font-weight: 600; display: flex; align-items: center; gap: 8px; padding: 4px 8px; }
-        .footer-item svg { width: 20px; height: 20px; flex-shrink: 0; }";
+        .footer-pill {
+            display: inline-flex; align-items: center; gap: 8px;
+            padding: 8px 22px; border-radius: 999px;
+            background: rgba(15, 23, 42, 0.82); border: 1px solid rgba(148, 163, 184, 0.24);
+            font-size: 15.5px; font-weight: 600; color: #f1f5f9;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.32);
+        }
+        .footer-pill svg { width: 18px; height: 18px; flex-shrink: 0; }";
 
         $image_url = generate_html2image_link($html, $css, 800, 450, 2200);
         return upload_generated_image_to_cloudinary($image_url, 'match_started_banners');
