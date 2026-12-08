@@ -658,14 +658,19 @@ if (!isset($_COOKIE['cpt_viewer_id'])) {
         Link Copied!</div>
 
     <script>
+        let allowMatchSummaryRedirect = false;
+        let hasTriggeredVictoryOverlay = false;
+
         // Before Refresh Warning Dialog
         window.addEventListener("beforeunload", function (e) {
+            if (allowMatchSummaryRedirect) return;
             e.preventDefault();
             e.returnValue = "";
         });
 
         // Optional custom message (limited support across modern browsers)
         window.onbeforeunload = function () {
+            if (allowMatchSummaryRedirect) return null;
             return "Click 'Cancel' button, Don't refresh the page. If refreshed, go back and click watch live.";
         };
 
@@ -1958,9 +1963,9 @@ if (!isset($_COOKIE['cpt_viewer_id'])) {
                 })
                 .then(data => {
                     if (data && data.success) {
-                        // Check for match end (completed)
+                        // Check for match end (completed) -> show 5s Match Victory Overlay then redirect
                         if (data.match_info.status === 'completed') {
-                            window.location.href = `../view_match_summary.php?id=${MATCH_ID}`;
+                            showMatchVictoryOverlay(data);
                             return;
                         }
 
@@ -4966,6 +4971,525 @@ if (!isset($_COOKIE['cpt_viewer_id'])) {
             if (!skipAudio) audioManager.play('scorecard');
         }
     </script>
+    <!-- Match Victory Overlay (Auto 5s countdown -> view_match_summary.php) -->
+    <div id="matchVictoryOverlay" class="victory-overlay" role="dialog" aria-modal="true" aria-labelledby="victoryHeading" style="display: none;">
+        <div id="victoryConfettiLayer" class="victory-confetti-layer" aria-hidden="true"></div>
+        <div class="victory-card">
+            <div class="victory-header">
+                <div class="victory-trophy-wrap">
+                    <div class="victory-trophy-glow"></div>
+                    <div class="victory-trophy-circle">
+                        <i class="fas fa-trophy" aria-hidden="true"></i>
+                    </div>
+                </div>
+                <div class="victory-kicker" id="victoryTournamentLabel">CPT LEAGUE</div>
+                <h2 class="victory-heading" id="victoryHeading">MATCH COMPLETED</h2>
+            </div>
+
+            <div class="victory-body">
+                <div class="victory-winner-hero" id="victoryWinnerHero">
+                    <div class="victory-winner-logo-ring" id="victoryWinnerRing">
+                        <img id="victoryWinnerLogo" src="../assets/images/default-team.png" alt="Winning Team Logo"
+                            onerror="this.src='../assets/images/default-team.png'">
+                    </div>
+                    <div class="victory-winner-info">
+                        <span class="victory-result-pill" id="victoryMarginBadge">Match Result</span>
+                        <h3 class="victory-winner-name" id="victoryWinnerName">Match Completed</h3>
+                        <p class="victory-announcement" id="victoryAnnouncement"></p>
+                    </div>
+                </div>
+
+                <div class="victory-scores-grid" id="victoryScoresGrid">
+                    <!-- Populated dynamically from database match results -->
+                </div>
+
+                <div class="victory-super-over-note" id="victorySuperOverNote" style="display: none;"></div>
+            </div>
+
+            <div class="victory-footer">
+                <div class="victory-countdown-row">
+                    <span class="victory-redirect-text">
+                        <i class="fas fa-flag-checkered me-2 text-primary"></i>
+                        Redirecting to Match Summary in <strong id="victoryCountdownSec">5</strong>s...
+                    </span>
+                    <button type="button" class="victory-skip-btn" onclick="redirectToMatchSummary()">
+                        View Summary <i class="fas fa-arrow-right ms-1"></i>
+                    </button>
+                </div>
+                <div class="victory-progress-track">
+                    <div class="victory-progress-fill" id="victoryProgressFill"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <style>
+        .victory-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 10050;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+            background: rgba(8, 22, 48, 0.78);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            opacity: 0;
+            transition: opacity 0.35s ease;
+            overflow-y: auto;
+        }
+
+        .victory-overlay.show {
+            display: flex;
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        .victory-confetti-layer {
+            position: fixed;
+            inset: 0;
+            overflow: hidden;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .victory-confetti-piece {
+            position: absolute;
+            top: -18px;
+            width: 9px;
+            height: 15px;
+            border-radius: 3px;
+            opacity: 0;
+            animation: victoryConfettiFall var(--dur, 4.2s) linear var(--delay, 0s) infinite;
+        }
+
+        @keyframes victoryConfettiFall {
+            0% {
+                transform: translateY(-20px) rotate(0deg);
+                opacity: 0;
+            }
+            10% {
+                opacity: 0.9;
+            }
+            90% {
+                opacity: 0.85;
+            }
+            100% {
+                transform: translateY(105vh) rotate(540deg);
+                opacity: 0;
+            }
+        }
+
+        .victory-card {
+            position: relative;
+            z-index: 1;
+            width: 100%;
+            max-width: 650px;
+            max-height: calc(100dvh - 32px);
+            overflow-y: auto;
+            background: rgba(255, 255, 255, 0.97);
+            border: 1px solid rgba(255, 255, 255, 0.7);
+            border-radius: 24px;
+            box-shadow: 0 28px 70px rgba(3, 18, 48, 0.55);
+            color: #1e293b;
+            transform: translateY(14px) scale(0.97);
+            transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        .victory-overlay.show .victory-card {
+            transform: translateY(0) scale(1);
+        }
+
+        .victory-header {
+            background: linear-gradient(135deg, #1565c0 0%, #1e88e5 55%, #29b6f6 100%);
+            color: #ffffff;
+            text-align: center;
+            padding: 24px 24px 20px;
+            position: relative;
+        }
+
+        .victory-trophy-wrap {
+            position: relative;
+            width: 78px;
+            height: 78px;
+            margin: 0 auto 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .victory-trophy-glow {
+            position: absolute;
+            inset: -6px;
+            border-radius: 50%;
+            background: radial-gradient(circle, rgba(251, 191, 36, 0.55) 0%, rgba(251, 191, 36, 0) 70%);
+            animation: victoryPulse 2s ease-in-out infinite;
+        }
+
+        .victory-trophy-circle {
+            position: relative;
+            width: 74px;
+            height: 74px;
+            border-radius: 50%;
+            background: linear-gradient(145deg, #fef08a 0%, #f59e0b 65%, #d97706 100%);
+            border: 3px solid rgba(255, 255, 255, 0.85);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2rem;
+            color: #ffffff;
+            box-shadow: 0 10px 26px rgba(180, 83, 9, 0.45);
+            animation: victoryTrophyFloat 2.4s ease-in-out infinite;
+        }
+
+        @keyframes victoryTrophyFloat {
+            0%, 100% {
+                transform: translateY(0) scale(1);
+            }
+            50% {
+                transform: translateY(-6px) scale(1.05);
+            }
+        }
+
+        @keyframes victoryPulse {
+            0%, 100% {
+                transform: scale(0.95);
+                opacity: 0.7;
+            }
+            50% {
+                transform: scale(1.12);
+                opacity: 1;
+            }
+        }
+
+        .victory-kicker {
+            font-size: 0.74rem;
+            font-weight: 700;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            opacity: 0.9;
+            margin-bottom: 4px;
+        }
+
+        .victory-heading {
+            font-family: 'Montserrat', sans-serif;
+            font-size: 1.7rem;
+            font-weight: 900;
+            letter-spacing: 1.5px;
+            margin: 0;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.22);
+        }
+
+        .victory-body {
+            padding: 22px 24px 18px;
+            background: #ffffff;
+        }
+
+        .victory-winner-hero {
+            display: flex;
+            align-items: center;
+            gap: 18px;
+            padding: 16px 18px;
+            background: linear-gradient(135deg, #eff6ff 0%, #f8fafc 100%);
+            border: 1.5px solid #bfdbfe;
+            border-radius: 18px;
+            margin-bottom: 18px;
+        }
+
+        .victory-winner-logo-ring {
+            width: 82px;
+            height: 82px;
+            border-radius: 50%;
+            background: #ffffff;
+            border: 3px solid #1e88e5;
+            padding: 8px;
+            overflow: hidden;
+            flex-shrink: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 8px 20px rgba(30, 136, 229, 0.18);
+        }
+
+        .victory-winner-logo-ring img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            display: block;
+        }
+
+        .victory-winner-info {
+            min-width: 0;
+            flex: 1;
+        }
+
+        .victory-result-pill {
+            display: inline-block;
+            padding: 4px 12px;
+            border-radius: 999px;
+            background: #1e88e5;
+            color: #ffffff;
+            font-size: 0.72rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.9px;
+            margin-bottom: 6px;
+        }
+
+        .victory-winner-name {
+            font-family: 'Montserrat', sans-serif;
+            font-size: 1.35rem;
+            font-weight: 800;
+            color: #0f172a;
+            margin: 0 0 3px;
+            line-height: 1.2;
+            word-break: break-word;
+        }
+
+        .victory-announcement {
+            margin: 0;
+            font-size: 0.94rem;
+            font-weight: 600;
+            color: #1565c0;
+        }
+
+        .victory-scores-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 12px;
+        }
+
+        .victory-team-score-card {
+            background: #f8fafc;
+            border: 1.5px solid #e2e8f0;
+            border-radius: 16px;
+            padding: 14px 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .victory-team-score-card.is-winner {
+            background: #f0f7ff;
+            border-color: #1e88e5;
+            box-shadow: 0 8px 20px rgba(30, 136, 229, 0.12);
+        }
+
+        .victory-score-top {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            min-width: 0;
+        }
+
+        .victory-score-logo {
+            width: 38px;
+            height: 38px;
+            border-radius: 50%;
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            padding: 4px;
+            overflow: hidden;
+            flex-shrink: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .victory-score-logo img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+
+        .victory-score-team-name {
+            font-size: 0.92rem;
+            font-weight: 700;
+            color: #0f172a;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            flex: 1;
+        }
+
+        .victory-win-tag {
+            font-size: 0.65rem;
+            font-weight: 800;
+            color: #1565c0;
+            background: #dbeafe;
+            padding: 2px 8px;
+            border-radius: 999px;
+            flex-shrink: 0;
+        }
+
+        .victory-score-figures {
+            display: flex;
+            align-items: baseline;
+            justify-content: space-between;
+            gap: 8px;
+        }
+
+        .victory-runs {
+            font-family: 'Montserrat', sans-serif;
+            font-size: 1.55rem;
+            font-weight: 900;
+            color: #0f172a;
+        }
+
+        .victory-overs {
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: #64748b;
+        }
+
+        .victory-super-over-note {
+            margin-top: 12px;
+            padding: 8px 14px;
+            background: #eff6ff;
+            border: 1px dashed #93c5fd;
+            border-radius: 10px;
+            font-size: 0.84rem;
+            font-weight: 600;
+            color: #1e40af;
+            text-align: center;
+        }
+
+        .victory-footer {
+            padding: 14px 24px 20px;
+            background: #f8fafc;
+            border-top: 1px solid #e2e8f0;
+        }
+
+        .victory-countdown-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 10px;
+            flex-wrap: wrap;
+        }
+
+        .victory-redirect-text {
+            font-size: 0.88rem;
+            font-weight: 600;
+            color: #334155;
+        }
+
+        .victory-skip-btn {
+            border: none;
+            background: #1e88e5;
+            color: #ffffff;
+            padding: 7px 14px;
+            border-radius: 999px;
+            font-size: 0.82rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: background 0.2s ease, transform 0.15s ease;
+        }
+
+        .victory-skip-btn:hover {
+            background: #1565c0;
+            transform: translateY(-1px);
+        }
+
+        .victory-progress-track {
+            width: 100%;
+            height: 7px;
+            background: #e2e8f0;
+            border-radius: 999px;
+            overflow: hidden;
+        }
+
+        .victory-progress-fill {
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, #1565c0 0%, #1e88e5 55%, #29b6f6 100%);
+            border-radius: 999px;
+            transform-origin: left center;
+        }
+
+        .victory-progress-fill.animate {
+            animation: victoryProgressShrink 5s linear forwards;
+        }
+
+        @keyframes victoryProgressShrink {
+            from {
+                width: 100%;
+            }
+            to {
+                width: 0%;
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .victory-trophy-circle,
+            .victory-trophy-glow,
+            .victory-confetti-piece {
+                animation: none !important;
+            }
+        }
+
+        @media (max-width: 576px) {
+            .victory-overlay {
+                padding: 10px;
+            }
+
+            .victory-header {
+                padding: 18px 16px 16px;
+            }
+
+            .victory-trophy-wrap {
+                width: 62px;
+                height: 62px;
+                margin-bottom: 8px;
+            }
+
+            .victory-trophy-circle {
+                width: 60px;
+                height: 60px;
+                font-size: 1.55rem;
+            }
+
+            .victory-heading {
+                font-size: 1.3rem;
+            }
+
+            .victory-body {
+                padding: 16px;
+            }
+
+            .victory-winner-hero {
+                flex-direction: column;
+                text-align: center;
+                padding: 14px;
+                gap: 10px;
+            }
+
+            .victory-winner-logo-ring {
+                width: 70px;
+                height: 70px;
+            }
+
+            .victory-winner-name {
+                font-size: 1.15rem;
+            }
+
+            .victory-scores-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .victory-footer {
+                padding: 12px 16px 16px;
+            }
+
+            .victory-countdown-row {
+                justify-content: center;
+                text-align: center;
+            }
+        }
+    </style>
+
     <!-- Pause Match Overlay -->
     <div id="pauseOverlay" class="pause-overlay">
         <div class="rw-card text-center" style="display: flex; flex-direction: column; align-items: center;">
@@ -4994,6 +5518,168 @@ if (!isset($_COOKIE['cpt_viewer_id'])) {
     </div>
 
     <script>
+        function redirectToMatchSummary() {
+            allowMatchSummaryRedirect = true;
+            window.onbeforeunload = null;
+            window.location.href = `../view_match_summary.php?id=${MATCH_ID}`;
+        }
+
+        function spawnVictoryConfetti() {
+            const layer = document.getElementById('victoryConfettiLayer');
+            if (!layer || layer.children.length > 0) return;
+            const colors = ['#1e88e5', '#29b6f6', '#fbbf24', '#ffffff', '#60a5fa'];
+            for (let i = 0; i < 26; i++) {
+                const piece = document.createElement('span');
+                piece.className = 'victory-confetti-piece';
+                piece.style.left = ((i * 3.85) % 98) + '%';
+                piece.style.backgroundColor = colors[i % colors.length];
+                piece.style.setProperty('--dur', (3.4 + (i % 5) * 0.45) + 's');
+                piece.style.setProperty('--delay', ((i % 7) * 0.25) + 's');
+                layer.appendChild(piece);
+            }
+        }
+
+        function escapeVictoryHtml(str) {
+            return String(str ?? '').replace(/[&<>"']/g, (ch) => ({
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                '"': '&quot;',
+                "'": '&#39;'
+            }[ch]));
+        }
+
+        function showMatchVictoryOverlay(data) {
+            if (hasTriggeredVictoryOverlay) return;
+            hasTriggeredVictoryOverlay = true;
+
+            if (typeof refreshInterval !== 'undefined' && refreshInterval) {
+                clearInterval(refreshInterval);
+            }
+            if (typeof hideAllPersistentOverlays === 'function') {
+                try { hideAllPersistentOverlays(); } catch (e) {}
+            }
+            document.querySelectorAll('.pause-overlay, .innings-break-overlay').forEach(el => {
+                el.classList.remove('show');
+                el.style.display = 'none';
+            });
+
+            const m = data.match_info || {};
+            const vs = data.victory_summary || {};
+            const teams = Array.isArray(vs.teams) && vs.teams.length > 0
+                ? vs.teams
+                : [
+                    {
+                        team_name: m.team1_name || 'Team 1',
+                        team_logo: m.team1_logo || '',
+                        runs: 0,
+                        wickets: 0,
+                        overs: '0.0',
+                        played: false,
+                        is_winner: Boolean(m.winner_id && m.winner_id == vs.winner_id)
+                    },
+                    {
+                        team_name: m.team2_name || 'Team 2',
+                        team_logo: m.team2_logo || '',
+                        runs: 0,
+                        wickets: 0,
+                        overs: '0.0',
+                        played: false,
+                        is_winner: false
+                    }
+                ];
+
+            const tourEl = document.getElementById('victoryTournamentLabel');
+            if (tourEl) {
+                tourEl.innerText = m.tournament_name || 'CPT LEAGUE';
+            }
+
+            const winnerLogoEl = document.getElementById('victoryWinnerLogo');
+            const winnerRingEl = document.getElementById('victoryWinnerRing');
+            if (winnerLogoEl) {
+                winnerLogoEl.src = vs.winner_logo
+                    ? `../uploads/teams/${vs.winner_logo}`
+                    : '../assets/images/default-team.png';
+            }
+            if (winnerRingEl && vs.winner_color) {
+                winnerRingEl.style.borderColor = vs.winner_color;
+            }
+
+            const marginEl = document.getElementById('victoryMarginBadge');
+            const nameEl = document.getElementById('victoryWinnerName');
+            const announceEl = document.getElementById('victoryAnnouncement');
+            if (marginEl) marginEl.innerText = vs.margin_text || 'Match Completed';
+            if (nameEl) nameEl.innerText = vs.winner_name || 'Match Completed';
+            if (announceEl) announceEl.innerText = vs.announcement || '';
+
+            const scoresGrid = document.getElementById('victoryScoresGrid');
+            if (scoresGrid) {
+                scoresGrid.innerHTML = teams.map(t => {
+                    const logoSrc = t.team_logo
+                        ? `../uploads/teams/${escapeVictoryHtml(t.team_logo)}`
+                        : '../assets/images/default-team.png';
+                    const scoreStr = t.played ? `${t.runs}/${t.wickets}` : 'Yet to Bat';
+                    const oversStr = t.played ? `(${escapeVictoryHtml(t.overs)} ov)` : '';
+                    return `
+                        <div class="victory-team-score-card ${t.is_winner ? 'is-winner' : ''}">
+                            <div class="victory-score-top">
+                                <div class="victory-score-logo">
+                                    <img src="${logoSrc}" alt="${escapeVictoryHtml(t.team_name)}"
+                                        onerror="this.src='../assets/images/default-team.png'">
+                                </div>
+                                <div class="victory-score-team-name">${escapeVictoryHtml(t.team_name)}</div>
+                                ${t.is_winner ? '<span class="victory-win-tag">WINNER</span>' : ''}
+                            </div>
+                            <div class="victory-score-figures">
+                                <span class="victory-runs">${escapeVictoryHtml(scoreStr)}</span>
+                                <span class="victory-overs">${oversStr}</span>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            }
+
+            const soEl = document.getElementById('victorySuperOverNote');
+            if (soEl) {
+                if (vs.super_over_summary) {
+                    soEl.innerText = vs.super_over_summary;
+                    soEl.style.display = 'block';
+                } else {
+                    soEl.style.display = 'none';
+                }
+            }
+
+            spawnVictoryConfetti();
+
+            const overlay = document.getElementById('matchVictoryOverlay');
+            const progressFill = document.getElementById('victoryProgressFill');
+            const countdownEl = document.getElementById('victoryCountdownSec');
+            if (overlay) {
+                overlay.style.display = 'flex';
+                requestAnimationFrame(() => overlay.classList.add('show'));
+            }
+            if (progressFill) {
+                progressFill.classList.remove('animate');
+                void progressFill.offsetWidth;
+                progressFill.classList.add('animate');
+            }
+
+            let secondsLeft = 5;
+            if (countdownEl) countdownEl.innerText = String(secondsLeft);
+            const countdownTimer = setInterval(() => {
+                secondsLeft -= 1;
+                if (countdownEl) countdownEl.innerText = String(Math.max(0, secondsLeft));
+                if (secondsLeft <= 0) {
+                    clearInterval(countdownTimer);
+                }
+            }, 1000);
+
+            setTimeout(() => {
+                clearInterval(countdownTimer);
+                redirectToMatchSummary();
+            }, 5000);
+        }
+
         // Refresh Warning Logic
         function showRefreshWarning() {
             document.getElementById('refreshWarningOverlay').style.display = 'flex';

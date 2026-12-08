@@ -1828,7 +1828,11 @@ require_once '../../includes/header.php';
         // "Match Completed" button management - Always on until match is fully completed
         const matchBtn = document.getElementById('endMatchBtn');
         if (matchBtn) {
-            matchBtn.disabled = (data.match_info.status === 'completed' || isEndingMatch);
+            const completed = (data.match_info.status === 'completed');
+            matchBtn.disabled = (completed || isEndingMatch);
+            if (completed && !isEndingMatch) {
+                matchBtn.innerHTML = '<i class="fas fa-check-circle me-1"></i>Match Completed';
+            }
         }
 
         // Disable all scoring controls if in break, match completed, overs completed, or PAUSED
@@ -2271,9 +2275,12 @@ require_once '../../includes/header.php';
         formData.append('action', 'end_match');
         let shouldResetButton = true;
 
-        sendRequest(formData, () => {
+        sendRequest(formData, (resp) => {
             shouldResetButton = false;
-            alert('Match Ended!');
+            const msg = (resp && resp.data && resp.data.already_completed)
+                ? 'Match was already completed.'
+                : 'Match Ended!';
+            alert(msg);
             window.location.href = '../../view_match_summary.php?id=' + MATCH_ID;
         }, () => {
             if (shouldResetButton) {

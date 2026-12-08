@@ -965,18 +965,69 @@ try {
         sendResponse(true, 'Score updated', ['innings_ended' => $innings_ended]);
 
     } elseif ($action === 'end_match') {
-        // Manual End Match
+        // Manual End Match (locked against duplicate concurrent submissions)
+        $stmtLock = $pdo->prepare("SELECT id, status, winner_id, result, team1_id, team2_id FROM matches WHERE id = ? FOR UPDATE");
+        $stmtLock->execute([$match_id]);
+        $lockedMatch = $stmtLock->fetch(PDO::FETCH_ASSOC);
+        if (!$lockedMatch) {
+            throw new Exception("Match not found");
+        }
+        if ($lockedMatch['status'] === 'completed') {
+            $pdo->commit();
+            sendResponse(true, 'Match already ended', ['already_completed' => true]);
+        }
 
-        // Check if already completed
-        $stmt = $pdo->prepare("SELECT status FROM matches WHERE id = ?");
-        $stmt->execute([$match_id]);
-        if ($stmt->fetchColumn() === 'completed') {
-            sendResponse(true, 'Match already ended');
+        // Compute winner/result dynamically from recorded innings if not already populated
+        if ($lockedMatch['winner_id'] === null && ($lockedMatch['result'] === null || $lockedMatch['result'] === '')) {
+            $stmtInnRes = $pdo->prepare("SELECT inning_number, batting_team_id, bowling_team_id, total_runs FROM innings WHERE match_id = ? ORDER BY inning_number ASC");
+            $stmtInnRes->execute([$match_id]);
+            $innRows = [];
+            foreach ($stmtInnRes->fetchAll(PDO::FETCH_ASSOC) as $ir) {
+                $innRows[(int) $ir['inning_number']] = $ir;
+            }
+            $computedWinner = null;
+            $computedResult = '';
+            if (isset($innRows[3], $innRows[4])) {
+                $r3 = (int) $innRows[3]['total_runs'];
+                $r4 = (int) $innRows[4]['total_runs'];
+                if ($r4 > $r3) {
+                    $computedWinner = (int) $innRows[4]['batting_team_id'];
+                } elseif ($r3 > $r4) {
+                    $computedWinner = (int) $innRows[3]['batting_team_id'];
+                } else {
+                    $computedResult = 'tie';
+                }
+            } elseif (isset($innRows[1], $innRows[2])) {
+                $r1 = (int) $innRows[1]['total_runs'];
+                $r2 = (int) $innRows[2]['total_runs'];
+                if ($r2 > $r1) {
+                    $computedWinner = (int) $innRows[2]['batting_team_id'];
+                } elseif ($r1 > $r2) {
+                    $computedWinner = (int) $innRows[1]['batting_team_id'];
+                } else {
+                    $computedResult = 'tie';
+                }
+            }
+            if ($computedWinner !== null) {
+                $computedResult = ($computedWinner === (int) $lockedMatch['team1_id']) ? 'team1' : 'team2';
+            }
+            if ($computedWinner !== null || $computedResult !== '') {
+                $pdo->prepare("UPDATE matches SET winner_id = ?, result = ? WHERE id = ?")->execute([$computedWinner, $computedResult, $match_id]);
+            }
         }
 
         updatePlayerCareerStats($match_id, $pdo);
 
-        $stmt = $pdo->prepare("UPDATE matches SET status = 'completed' WHERE id = ?");
+        $stmt = $pdo->prepare("
+            UPDATE matches
+            SET status = 'completed',
+                overlay_id = overlay_id + 1,
+                overlay_type = 'match_victory',
+                current_striker_id = NULL,
+                current_non_striker_id = NULL,
+                current_bowler_id = NULL
+            WHERE id = ?
+        ");
         $stmt->execute([$match_id]);
 
         // 🔔 Type-3: Match Completed Notification
@@ -1116,7 +1167,7 @@ try {
         }
 
         $pdo->commit();
-        sendResponse(true, 'Match Ended');
+        sendResponse(true, 'Match Ended', ['already_completed' => false]);
 
     } elseif ($action === 'start_super_over') {
         // Super Over starts with Inning 3

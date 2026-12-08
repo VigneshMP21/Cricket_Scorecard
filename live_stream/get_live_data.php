@@ -645,7 +645,9 @@ try {
             'toss_decision' => $match['toss_decision'] ?? '',
             'overlay_id' => $match['overlay_id'] ?? 0,
             'overlay_type' => $match['overlay_type'] ?? '',
-            'is_paused' => (int) ($match['is_paused'] ?? 0)
+            'is_paused' => (int) ($match['is_paused'] ?? 0),
+            'winner_id' => !empty($match['winner_id']) ? (int) $match['winner_id'] : null,
+            'result' => $match['result'] ?? ''
         ],
         'overwise_stats' => [
             'inning1' => $pdo->query("SELECT over_number, SUM(runs_scored + extra_runs) as runs FROM ball_by_ball WHERE match_id = $match_id AND inning_number = 1 GROUP BY over_number ORDER BY over_number ASC")->fetchAll(PDO::FETCH_ASSOC),
@@ -688,6 +690,142 @@ try {
             'bowler' => $bowler
         ],
         'scorecard' => $scorecard_data,
+        'victory_summary' => (static function () use ($match, $all_innings) {
+            $winnerId = !empty($match['winner_id']) ? (int) $match['winner_id'] : null;
+            $resultRaw = strtolower(trim((string) ($match['result'] ?? '')));
+            $team1Id = (int) $match['team1_id'];
+            $team2Id = (int) $match['team2_id'];
+
+            $inningsByNum = [];
+            foreach ($all_innings as $innRow) {
+                $inningsByNum[(int) $innRow['inning_number']] = $innRow;
+            }
+            $inn1 = $inningsByNum[1] ?? null;
+            $inn2 = $inningsByNum[2] ?? null;
+            $inn3 = $inningsByNum[3] ?? null;
+            $inn4 = $inningsByNum[4] ?? null;
+
+            $hasSuperOver = ($inn3 !== null && $inn4 !== null);
+            $isTie = ($winnerId === null && ($resultRaw === 'tie' || $resultRaw === 'draw'));
+
+            $winnerName = '';
+            $winnerLogo = '';
+            $winnerColor = '#1e88e5';
+            $marginText = 'Match Completed';
+            $announcement = 'Match Completed';
+
+            if ($winnerId !== null) {
+                $isTeam1Win = ($winnerId === $team1Id);
+                $winnerName = $isTeam1Win ? ($match['team1_name'] ?? '') : ($match['team2_name'] ?? '');
+                $winnerLogo = $isTeam1Win ? ($match['team1_logo'] ?? '') : ($match['team2_logo'] ?? '');
+                $winnerColor = $isTeam1Win ? ($match['team1_color'] ?? '#1e88e5') : ($match['team2_color'] ?? '#dc3545');
+
+                if ($hasSuperOver) {
+                    $marginText = 'Won via Super Over';
+                } elseif ($inn1 && $inn2) {
+                    if ($winnerId === (int) $inn1['batting_team_id']) {
+                        $runDiff = max(0, (int) $inn1['total_runs'] - (int) $inn2['total_runs']);
+                        $marginText = "Won by {$runDiff} " . ($runDiff === 1 ? 'run' : 'runs');
+                    } else {
+                        $wicketsLeft = max(1, 10 - (int) $inn2['wickets']);
+                        $marginText = "Won by {$wicketsLeft} " . ($wicketsLeft === 1 ? 'wicket' : 'wickets');
+                    }
+                } else {
+                    $marginText = 'Match Winner';
+                }
+                $announcement = trim("{$winnerName} {$marginText}!");
+            } elseif ($isTie) {
+                $winnerName = 'Match Tied';
+                $marginText = 'Scores Level';
+                $announcement = ($inn1 && $inn2)
+                    ? "Match Tied ({$inn1['total_runs']} vs {$inn2['total_runs']})"
+                    : 'Match Tied!';
+            } elseif ($resultRaw !== '') {
+                $winnerName = ucfirst($resultRaw);
+                $marginText = ucfirst($resultRaw);
+                $announcement = ucfirst($resultRaw);
+            }
+
+            $teamMap = [
+                $team1Id => [
+                    'team_id' => $team1Id,
+                    'team_name' => $match['team1_name'] ?? '',
+                    'team_code' => $match['team1_code'] ?? '',
+                    'team_logo' => $match['team1_logo'] ?? '',
+                    'team_color' => $match['team1_color'] ?? '#1e88e5',
+                ],
+                $team2Id => [
+                    'team_id' => $team2Id,
+                    'team_name' => $match['team2_name'] ?? '',
+                    'team_code' => $match['team2_code'] ?? '',
+                    'team_logo' => $match['team2_logo'] ?? '',
+                    'team_color' => $match['team2_color'] ?? '#dc3545',
+                ],
+            ];
+
+            $teamScores = [];
+            $seenTeams = [];
+            foreach ([$inn1, $inn2] as $mainInn) {
+                if (!$mainInn) {
+                    continue;
+                }
+                $batId = (int) $mainInn['batting_team_id'];
+                if (!isset($teamMap[$batId]) || isset($seenTeams[$batId])) {
+                    continue;
+                }
+                $seenTeams[$batId] = true;
+                $tInfo = $teamMap[$batId];
+                $teamScores[] = [
+                    'team_id' => $batId,
+                    'team_name' => $tInfo['team_name'],
+                    'team_code' => $tInfo['team_code'],
+                    'team_logo' => $tInfo['team_logo'],
+                    'team_color' => $tInfo['team_color'],
+                    'runs' => (int) $mainInn['total_runs'],
+                    'wickets' => (int) $mainInn['wickets'],
+                    'overs' => (string) ($mainInn['overs_bowled'] ?? '0.0'),
+                    'played' => true,
+                    'is_winner' => ($winnerId !== null && $winnerId === $batId),
+                ];
+            }
+            foreach ([$team1Id, $team2Id] as $tid) {
+                if (!isset($seenTeams[$tid])) {
+                    $tInfo = $teamMap[$tid];
+                    $teamScores[] = [
+                        'team_id' => $tid,
+                        'team_name' => $tInfo['team_name'],
+                        'team_code' => $tInfo['team_code'],
+                        'team_logo' => $tInfo['team_logo'],
+                        'team_color' => $tInfo['team_color'],
+                        'runs' => 0,
+                        'wickets' => 0,
+                        'overs' => '0.0',
+                        'played' => false,
+                        'is_winner' => ($winnerId !== null && $winnerId === $tid),
+                    ];
+                }
+            }
+
+            $superOverSummary = '';
+            if ($hasSuperOver) {
+                $soBat1 = $teamMap[(int) $inn3['batting_team_id']]['team_code'] ?? ($teamMap[(int) $inn3['batting_team_id']]['team_name'] ?? 'Team 1');
+                $soBat2 = $teamMap[(int) $inn4['batting_team_id']]['team_code'] ?? ($teamMap[(int) $inn4['batting_team_id']]['team_name'] ?? 'Team 2');
+                $superOverSummary = "Super Over: {$soBat1} {$inn3['total_runs']}/{$inn3['wickets']} ({$inn3['overs_bowled']} ov) vs {$soBat2} {$inn4['total_runs']}/{$inn4['wickets']} ({$inn4['overs_bowled']} ov)";
+            }
+
+            return [
+                'is_completed' => (($match['status'] ?? '') === 'completed'),
+                'is_tie' => $isTie,
+                'winner_id' => $winnerId,
+                'winner_name' => $winnerName,
+                'winner_logo' => $winnerLogo,
+                'winner_color' => $winnerColor,
+                'margin_text' => $marginText,
+                'announcement' => $announcement,
+                'super_over_summary' => $superOverSummary,
+                'teams' => $teamScores,
+            ];
+        })(),
 
         'squads' => [
             'team1' => $team1_squad,
