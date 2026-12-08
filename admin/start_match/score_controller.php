@@ -2042,7 +2042,10 @@ require_once '../../includes/header.php';
         const formData = new FormData();
         formData.append('action', 'end_innings');
         sendRequest(formData, (data) => {
-            alert("Innings Ended! Final Score: " + data.data.final_score + "/" + data.data.wickets);
+            const payload = (data && data.data) ? data.data : {};
+            const finalScore = payload.final_score ?? (currentData && currentData.score ? currentData.score.runs : 0);
+            const finalWickets = payload.wickets ?? (currentData && currentData.score ? currentData.score.wickets : 0);
+            alert("Innings Ended! Final Score: " + finalScore + "/" + finalWickets);
             fetchData();
         });
     }

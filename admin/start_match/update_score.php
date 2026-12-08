@@ -1302,9 +1302,14 @@ try {
 
     } elseif ($action === 'end_innings') {
         // Manual End Innings
+        $finalScore = $innings ? (int) $innings['total_runs'] : 0;
+        $finalWickets = $innings ? (int) $innings['wickets'] : 0;
         $pdo->prepare("UPDATE matches SET current_striker_id=NULL, current_non_striker_id=NULL, current_bowler_id=NULL WHERE id=?")->execute([$match_id]);
         $pdo->commit();
-        sendResponse(true, 'Innings ended');
+        sendResponse(true, 'Innings ended', [
+            'final_score' => $finalScore,
+            'wickets' => $finalWickets,
+        ]);
 
     } elseif ($action === 'swap_batters') {
         $s = $match['current_striker_id'];
