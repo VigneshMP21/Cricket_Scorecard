@@ -52,6 +52,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['tournament_id'])) {
             $pdo->prepare("DELETE FROM tournament_organizers WHERE tournament_id = ?")->execute([$tournament_id]);
             $pdo->prepare("DELETE FROM tournament_prizes WHERE tournament_id = ?")->execute([$tournament_id]);
 
+            // Unlink any matches pointing to this tournament's point tables before deletion
+            $pdo->prepare("UPDATE matches SET point_table_id = NULL WHERE point_table_id IN (SELECT id FROM point_tables WHERE tournament_id = ?)")->execute([$tournament_id]);
+
             // Delete point table entries first
             $pdo->prepare("DELETE FROM point_table_entries WHERE point_table_id IN (SELECT id FROM point_tables WHERE tournament_id = ?)")->execute([$tournament_id]);
 

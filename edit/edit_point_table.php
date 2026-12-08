@@ -563,8 +563,9 @@ require_once '../includes/header.php';
                                                     <div class="d-flex align-items-center gap-3">
                                                         <img src="<?= $team['team_logo'] ? '../uploads/teams/' . $team['team_logo'] : '../images/default-team.png' ?>"
                                                             alt="<?= htmlspecialchars($team['team_name']) ?>"
+                                                            class="flex-shrink-0"
                                                             style="width: 50px; height: 50px; border-radius: 50%; object-fit: cover; border: 2px solid #f3f4f6;">
-                                                        <div class="min-w-0">
+                                                        <div class="flex-grow-1 overflow-hidden" style="min-width: 0;">
                                                             <h6 class="mb-0 fw-bold text-dark text-truncate">
                                                                 <?= htmlspecialchars($team['team_name']) ?>
                                                             </h6>
