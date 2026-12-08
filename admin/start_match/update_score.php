@@ -1175,6 +1175,13 @@ try {
         sendResponse(true, 'Super Over 2nd Innings Started');
 
     } elseif ($action === 'start_second_innings') {
+        // Prevent duplicate 2nd innings creation & notifications
+        $stmtCheckInn2 = $pdo->prepare("SELECT id FROM innings WHERE match_id = ? AND inning_number = 2 LIMIT 1");
+        $stmtCheckInn2->execute([$match_id]);
+        if ($stmtCheckInn2->fetchColumn()) {
+            throw new Exception('Second innings has already started.');
+        }
+
         // Create 2nd Innings
         $b_id = $innings ? $innings['bowling_team_id'] : $match['team2_id'];
         $w_id = $innings ? $innings['batting_team_id'] : $match['team1_id'];
@@ -1185,7 +1192,103 @@ try {
         $pdo->prepare("UPDATE matches SET current_striker_id = NULL, current_non_striker_id = NULL, current_bowler_id = NULL WHERE id = ?")->execute([$match_id]);
 
         $pdo->commit();
-        sendResponse(true, 'Second innings started');
+
+        // Notify players of the next scheduled match's 2 teams to report to the ground
+        $nextMatchNotified = false;
+        $nextMatchLabel = '';
+        try {
+            $stmtNext = $pdo->prepare("
+                SELECT m.*,
+                       t1.team_name AS t1n, t1.team_code AS t1c, t1.team_logo_public_id AS t1l, t1.team_color AS t1col,
+                       t1.captain_id AS t1_cap, t1.vice_captain_id AS t1_vc,
+                       t2.team_name AS t2n, t2.team_code AS t2c, t2.team_logo_public_id AS t2l, t2.team_color AS t2col,
+                       t2.captain_id AS t2_cap, t2.vice_captain_id AS t2_vc,
+                       tn.tournament_name, tn.tournament_logo_public_id
+                FROM matches m
+                JOIN teams t1 ON m.team1_id = t1.id
+                JOIN teams t2 ON m.team2_id = t2.id
+                LEFT JOIN tournaments tn ON m.tournament_id = tn.id
+                WHERE m.status = 'upcoming' AND m.id != ?
+                ORDER BY m.match_date ASC, m.match_time ASC, m.id ASC
+                LIMIT 1
+            ");
+            $stmtNext->execute([$match_id]);
+            $next_match = $stmtNext->fetch(PDO::FETCH_ASSOC);
+
+            if ($next_match) {
+                $nextTeamIds = [(int) $next_match['team1_id'], (int) $next_match['team2_id']];
+                $nextPlayerIds = getPlayerIdsForTeams($pdo, $nextTeamIds);
+                foreach (['t1_cap', 't1_vc', 't2_cap', 't2_vc'] as $leaderCol) {
+                    if (!empty($next_match[$leaderCol])) {
+                        $nextPlayerIds = array_merge($nextPlayerIds, getPlayerIdsForUser($pdo, (int) $next_match[$leaderCol]));
+                    }
+                }
+                $nextPlayerIds = array_values(array_unique(array_filter(array_map('trim', $nextPlayerIds))));
+                $nextMatchLabel = "{$next_match['t1n']} vs {$next_match['t2n']}";
+
+                if (!empty($nextPlayerIds)) {
+                    $protocol = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on') ? "https" : "http";
+                    $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
+                    $base_url = "$protocol://$host/CPT_LEAGUE/";
+                    $cloudName = $_ENV['CLOUDINARY_CLOUD_NAME'] ?? 'dffnuolqw';
+
+                    $nextTimeStr = !empty($next_match['match_time']) ? date('h:i A', strtotime($next_match['match_time'])) : 'Up Next';
+                    $nextDateStr = !empty($next_match['match_date']) ? date('d M', strtotime($next_match['match_date'])) : '';
+                    $scheduleLabel = trim(($nextDateStr !== '' ? $nextDateStr . ' • ' : '') . $nextTimeStr);
+                    $nextVenue = $next_match['venue'] ?: 'Ground';
+
+                    $teamCodesText = (!empty($next_match['t1c']) && !empty($next_match['t2c']))
+                        ? "{$next_match['t1c']} & {$next_match['t2c']} players"
+                        : "Both teams";
+
+                    $next_alert_banner = generate_next_match_alert_notification_banner([
+                        'tournament_name' => $next_match['tournament_name'] ?: 'Cricket Tournament',
+                        'alert_details' => "Current 2nd Innings underway — {$teamCodesText}, reach the ground fast!",
+                        'teamA_name' => $next_match['t1n'],
+                        'teamB_name' => $next_match['t2n'],
+                        'teamA_logo' => "https://res.cloudinary.com/{$cloudName}/image/upload/" . ($next_match['t1l'] ?: 'default_team_logo'),
+                        'teamB_logo' => "https://res.cloudinary.com/{$cloudName}/image/upload/" . ($next_match['t2l'] ?: 'default_team_logo'),
+                        'teamA_color' => $next_match['t1col'] ?: '#f59e0b',
+                        'teamB_color' => $next_match['t2col'] ?: '#38bdf8',
+                        'venue' => $nextVenue,
+                        'match_type' => $next_match['match_type'] ?: 'Match',
+                        'schedule_label' => $scheduleLabel,
+                    ]);
+
+                    $tournament_logo_url = !empty($next_match['tournament_logo_public_id'])
+                        ? "https://res.cloudinary.com/{$cloudName}/image/upload/" . $next_match['tournament_logo_public_id']
+                        : ($base_url . "assets/images/logo.jpg");
+
+                    $heading = "Get Ready! {$next_match['t1n']} vs {$next_match['t2n']} Next";
+                    $bodyMsg = "Current match 2nd Innings is underway ({$match['team1_name']} vs {$match['team2_name']}). Players of {$next_match['t1n']} & {$next_match['t2n']}, please come to {$nextVenue} fast!";
+
+                    sendOneSignalNotification(
+                        $nextPlayerIds,
+                        $heading,
+                        $bodyMsg,
+                        [
+                            'type' => 'next_match_alert',
+                            'match_id' => (int) $next_match['id'],
+                            'current_match_id' => (int) $match_id,
+                            'big_picture' => $next_alert_banner ?: ($base_url . "assets/images/cricket-bg.jpg"),
+                            'image' => $next_alert_banner ?: ($base_url . "assets/images/cricket-bg.jpg"),
+                            'large_icon' => $tournament_logo_url,
+                            'small_icon' => 'ic_stat_notify',
+                            'android_sound' => 'notification_sound',
+                        ],
+                        $base_url . "view/view_match.php?id=" . (int) $next_match['id']
+                    );
+                    $nextMatchNotified = true;
+                }
+            }
+        } catch (Throwable $nextNotifErr) {
+            error_log("Next Match Alert Notification Error: " . $nextNotifErr->getMessage());
+        }
+
+        sendResponse(true, 'Second innings started', [
+            'next_match_notified' => $nextMatchNotified,
+            'next_match_label' => $nextMatchLabel,
+        ]);
 
     } elseif ($action === 'update_player') {
         // Simple update player logic

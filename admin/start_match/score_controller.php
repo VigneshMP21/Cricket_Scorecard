@@ -2049,11 +2049,24 @@ require_once '../../includes/header.php';
 
     function startSecondInnings() {
         if (!confirm("Start 2nd Innings now? Teams have been swapped.")) return;
+        const btn = document.getElementById('startSecondInningsBtn');
+        const origHtml = btn ? btn.innerHTML : '';
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> Starting...';
+        }
         const formData = new FormData();
         formData.append('action', 'start_second_innings');
-        sendRequest(formData, () => {
-            alert("2nd Innings Started!");
+        sendRequest(formData, (data) => {
+            const extra = (data && data.data && data.data.next_match_notified && data.data.next_match_label)
+                ? `\nNotification sent to next match teams (${data.data.next_match_label}).`
+                : '';
+            alert("2nd Innings Started!" + extra);
             location.reload();
+        }, () => {
+            if (btn) {
+                btn.innerHTML = origHtml;
+            }
         });
     }
 
@@ -2377,7 +2390,7 @@ require_once '../../includes/header.php';
             .then(response => response.json())
             .then(data => {
                 if (data.success) {
-                    if (callback) callback();
+                    if (callback) callback(data);
                     fetchData();
                 } else {
                     alert('Error: ' + data.message);

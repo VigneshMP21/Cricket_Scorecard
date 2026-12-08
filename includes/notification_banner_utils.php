@@ -16,11 +16,16 @@ if (!function_exists('build_notification_banner_icon')) {
     }
 }
 
-if (!function_exists('generate_match_started_notification_banner')) {
-    function generate_match_started_notification_banner(array $data): ?string
+if (!function_exists('build_match_showcase_notification_banner')) {
+    /**
+     * Shared HTML-to-Image renderer for both Match Started and Next Match Alert showcase banners.
+     */
+    function build_match_showcase_notification_banner(array $data, array $variant = []): ?string
     {
         $tournament_name = htmlspecialchars((string) ($data['tournament_name'] ?? 'Cricket Tournament'), ENT_QUOTES, 'UTF-8');
-        $toss_details = htmlspecialchars((string) ($data['toss_details'] ?? ''), ENT_QUOTES, 'UTF-8');
+        $banner_text = htmlspecialchars((string) ($variant['banner_text'] ?? ($data['toss_details'] ?? '')), ENT_QUOTES, 'UTF-8');
+        $status_label = htmlspecialchars((string) ($variant['status_label'] ?? 'MATCH STARTED'), ENT_QUOTES, 'UTF-8');
+        $banner_tag = htmlspecialchars((string) ($variant['banner_tag'] ?? 'TOSS'), ENT_QUOTES, 'UTF-8');
         $teamA_name = htmlspecialchars((string) ($data['teamA_name'] ?? 'Team A'), ENT_QUOTES, 'UTF-8');
         $teamB_name = htmlspecialchars((string) ($data['teamB_name'] ?? 'Team B'), ENT_QUOTES, 'UTF-8');
         $teamA_logo = htmlspecialchars((string) ($data['teamA_logo'] ?? ''), ENT_QUOTES, 'UTF-8');
@@ -29,9 +34,30 @@ if (!function_exists('generate_match_started_notification_banner')) {
         $teamB_color = htmlspecialchars((string) ($data['teamB_color'] ?? '#38bdf8'), ENT_QUOTES, 'UTF-8');
         $venue = htmlspecialchars((string) ($data['venue'] ?? 'Venue TBA'), ENT_QUOTES, 'UTF-8');
         $match_type = htmlspecialchars((string) ($data['match_type'] ?? 'League'), ENT_QUOTES, 'UTF-8');
+        $schedule_label = htmlspecialchars((string) ($data['schedule_label'] ?? ''), ENT_QUOTES, 'UTF-8');
+        $isAlert = (($variant['mode'] ?? 'started') === 'next_match_alert');
+        $folder = preg_replace('/[^A-Za-z0-9_\-\/]/', '', (string) ($variant['folder'] ?? 'match_started_banners')) ?: 'match_started_banners';
+
         $location_icon = build_notification_banner_icon('location');
         $trophy_icon = build_notification_banner_icon('trophy');
+        $calendar_icon = build_notification_banner_icon('calendar');
         $stadium_bg = "https://res.cloudinary.com/" . ($_ENV['CLOUDINARY_CLOUD_NAME'] ?? 'dffnuolqw') . "/image/upload/v1777031427/Night-Lights-at-Narendra-Modi-Stadium_cbq1o1.webp";
+
+        $status_pill_bg = $isAlert ? 'rgba(245, 158, 11, 0.20)' : 'rgba(239, 68, 68, 0.18)';
+        $status_pill_color = $isAlert ? '#fde68a' : '#fecaca';
+        $status_pill_border = $isAlert ? 'rgba(251, 191, 36, 0.5)' : 'rgba(248, 113, 113, 0.45)';
+        $status_dot_color = $isAlert ? '#f59e0b' : '#ef4444';
+        $status_dot_glow = $isAlert ? 'rgba(245, 158, 11, 0.9)' : 'rgba(239, 68, 68, 0.9)';
+
+        $banner_bg = $isAlert ? 'rgba(120, 53, 15, 0.62)' : 'rgba(6, 78, 59, 0.52)';
+        $banner_border = $isAlert ? 'rgba(251, 191, 36, 0.5)' : 'rgba(52, 211, 153, 0.4)';
+        $banner_tag_bg = $isAlert ? '#f59e0b' : '#10b981';
+        $banner_tag_color = $isAlert ? '#451a03' : '#052e16';
+        $banner_text_color = $isAlert ? '#fef3c7' : '#ecfdf5';
+
+        $schedule_pill_html = $schedule_label !== ''
+            ? "<div class='footer-pill'>{$calendar_icon}<span>{$schedule_label}</span></div>"
+            : '';
 
         $html = "
         <div class='banner-container'>
@@ -45,13 +71,13 @@ if (!function_exists('generate_match_started_notification_banner')) {
                     </div>
                     <div class='live-pill'>
                         <span class='live-dot'></span>
-                        <span>MATCH STARTED</span>
+                        <span>{$status_label}</span>
                     </div>
                 </div>
 
                 <div class='toss-banner'>
-                    <span class='toss-accent'>TOSS</span>
-                    <span class='toss-text'>{$toss_details}</span>
+                    <span class='toss-accent'>{$banner_tag}</span>
+                    <span class='toss-text'>{$banner_text}</span>
                 </div>
 
                 <div class='match-arena'>
@@ -86,6 +112,7 @@ if (!function_exists('generate_match_started_notification_banner')) {
                         {$location_icon}
                         <span>{$venue}</span>
                     </div>
+                    {$schedule_pill_html}
                 </div>
             </div>
         </div>";
@@ -133,26 +160,26 @@ if (!function_exists('generate_match_started_notification_banner')) {
         .tag-icon svg { width: 15px; height: 15px; }
         .live-pill {
             display: inline-flex; align-items: center; gap: 7px;
-            background: rgba(239, 68, 68, 0.18); padding: 6px 14px; border-radius: 999px;
-            font-weight: 800; font-size: 11.5px; color: #fecaca; letter-spacing: 1.5px;
-            border: 1px solid rgba(248, 113, 113, 0.45);
+            background: {$status_pill_bg}; padding: 6px 14px; border-radius: 999px;
+            font-weight: 800; font-size: 11.5px; color: {$status_pill_color}; letter-spacing: 1.5px;
+            border: 1px solid {$status_pill_border};
         }
         .live-dot {
-            width: 8px; height: 8px; border-radius: 50%; background: #ef4444;
-            box-shadow: 0 0 8px rgba(239, 68, 68, 0.9);
+            width: 8px; height: 8px; border-radius: 50%; background: {$status_dot_color};
+            box-shadow: 0 0 8px {$status_dot_glow};
         }
         .toss-banner {
             display: flex; align-items: center; justify-content: center; gap: 10px;
-            margin: 10px auto 6px; padding: 7px 18px; border-radius: 999px; max-width: 700px;
-            background: rgba(6, 78, 59, 0.52); border: 1px solid rgba(52, 211, 153, 0.4);
+            margin: 10px auto 6px; padding: 7px 18px; border-radius: 999px; max-width: 710px;
+            background: {$banner_bg}; border: 1px solid {$banner_border};
             box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
         }
         .toss-accent {
-            background: #10b981; color: #052e16; font-size: 10.5px; font-weight: 800;
-            padding: 2px 8px; border-radius: 999px; letter-spacing: 1px; flex-shrink: 0;
+            background: {$banner_tag_bg}; color: {$banner_tag_color}; font-size: 10.5px; font-weight: 800;
+            padding: 2px 9px; border-radius: 999px; letter-spacing: 1px; flex-shrink: 0;
         }
         .toss-text {
-            font-size: 14px; font-weight: 600; color: #ecfdf5; letter-spacing: 0.2px;
+            font-size: 14px; font-weight: 600; color: {$banner_text_color}; letter-spacing: 0.2px;
             white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
         }
         .match-arena {
@@ -212,19 +239,45 @@ if (!function_exists('generate_match_started_notification_banner')) {
             white-space: nowrap;
         }
         .match-footer {
-            display: flex; justify-content: center; width: 100%; padding-top: 4px;
+            display: flex; justify-content: center; gap: 12px; width: 100%; padding-top: 4px;
         }
         .footer-pill {
             display: inline-flex; align-items: center; gap: 8px;
-            padding: 8px 22px; border-radius: 999px;
+            padding: 8px 20px; border-radius: 999px;
             background: rgba(15, 23, 42, 0.82); border: 1px solid rgba(148, 163, 184, 0.24);
-            font-size: 15.5px; font-weight: 600; color: #f1f5f9;
+            font-size: 15px; font-weight: 600; color: #f1f5f9;
             box-shadow: 0 4px 14px rgba(0, 0, 0, 0.32);
         }
         .footer-pill svg { width: 18px; height: 18px; flex-shrink: 0; }";
 
         $image_url = generate_html2image_link($html, $css, 800, 450, 2200);
-        return upload_generated_image_to_cloudinary($image_url, 'match_started_banners');
+        return upload_generated_image_to_cloudinary($image_url, $folder);
+    }
+}
+
+if (!function_exists('generate_match_started_notification_banner')) {
+    function generate_match_started_notification_banner(array $data): ?string
+    {
+        return build_match_showcase_notification_banner($data, [
+            'mode' => 'started',
+            'status_label' => 'MATCH STARTED',
+            'banner_tag' => 'TOSS',
+            'banner_text' => (string) ($data['toss_details'] ?? ''),
+            'folder' => 'match_started_banners',
+        ]);
+    }
+}
+
+if (!function_exists('generate_next_match_alert_notification_banner')) {
+    function generate_next_match_alert_notification_banner(array $data): ?string
+    {
+        return build_match_showcase_notification_banner($data, [
+            'mode' => 'next_match_alert',
+            'status_label' => 'UP NEXT • REPORT TO GROUND',
+            'banner_tag' => 'PLAYER ALERT',
+            'banner_text' => (string) ($data['alert_details'] ?? '2nd Innings underway — Please report to the ground immediately!'),
+            'folder' => 'next_match_alert_banners',
+        ]);
     }
 }
 
