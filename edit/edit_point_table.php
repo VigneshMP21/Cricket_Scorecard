@@ -63,35 +63,20 @@ try {
     // Handle error
 }
 
-// Fetch all teams for selection (excluding teams already in other point tables, but including current teams)
+// Fetch all existing teams for selection (including teams participating in other point tables)
 $all_teams = [];
 try {
-    if (!empty($current_team_ids)) {
-        $placeholders = str_repeat('?,', count($current_team_ids) - 1) . '?';
-        $stmt = $pdo->prepare("
-            SELECT id, team_name, team_code, team_logo 
-            FROM teams 
-            WHERE id IN ($placeholders) OR id NOT IN (SELECT DISTINCT team_id FROM point_table_entries WHERE point_table_id != ?)
-            ORDER BY team_name
-        ");
-        $params = array_merge($current_team_ids, [$table_id]);
-        $stmt->execute($params);
-    } else {
-        $stmt = $pdo->prepare("
-            SELECT id, team_name, team_code, team_logo 
-            FROM teams 
-            WHERE id NOT IN (SELECT DISTINCT team_id FROM point_table_entries WHERE point_table_id != ?)
-            ORDER BY team_name
-        ");
-        $stmt->execute([$table_id]);
-    }
-    $all_teams = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    $all_teams = fetchSelectableTeamsForPointTable($pdo);
 } catch (PDOException $e) {
     // Handle error
 }
 
 // Handle form submission
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $current_team_ids = array_values(array_unique(array_filter(
+        array_map('intval', (array) ($_POST['teams'] ?? [])),
+        static fn(int $id): bool => $id > 0
+    )));
     $table['table_name'] = trim((string) ($_POST['table_name'] ?? ''));
     $table['table_type'] = trim((string) ($_POST['table_type'] ?? ''));
     $table['tournament_id'] = trim((string) ($_POST['tournament_id'] ?? ''));
@@ -115,10 +100,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             throw new Exception("Selected tournament does not exist.");
         }
 
-        $selected_teams = $_POST['teams'] ?? [];
-        if (count($selected_teams) < 2) {
-            throw new Exception("Please select at least 2 teams.");
-        }
+        $selected_teams = sanitizeAndValidateSelectedTeamIds($pdo, $current_team_ids);
+        $current_team_ids = $selected_teams;
 
         // Start transaction
         $pdo->beginTransaction();
@@ -154,11 +137,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $stmt = $pdo->prepare("DELETE FROM point_table_entries WHERE point_table_id = ?");
         $stmt->execute([$table_id]);
 
-        // Insert updated team entries
+        // Insert updated team entries (reusing existing teams without duplication)
         $stmt = $pdo->prepare("INSERT INTO point_table_entries (point_table_id, team_id) VALUES (?, ?)");
         foreach ($selected_teams as $team_id) {
-            $stmt->execute([$table_id, (int) $team_id]);
+            $stmt->execute([$table_id, $team_id]);
         }
+
+        clearStalePointTableLinksForTable($pdo, (int) $table_id);
 
         $pdo->commit();
 
@@ -560,9 +545,8 @@ require_once '../includes/header.php';
                                 <div class="d-flex">
                                     <i class="fas fa-info-circle text-info mt-1 me-3"></i>
                                     <div>
-                                        <strong>Note:</strong> Teams already assigned to other point tables are not shown
-                                        here.
-                                        <span class="fw-bold">(Currently selected: <?= count($current_teams) ?>
+                                        <strong>Note:</strong> All existing teams are shown below, including teams participating in other point tables.
+                                        <span class="fw-bold">(Currently selected: <?= count($current_team_ids) ?>
                                             teams)</span>
                                     </div>
                                 </div>
@@ -573,19 +557,25 @@ require_once '../includes/header.php';
                                     <div class="col-md-4 col-sm-6">
                                         <div class="team-checkbox-card h-100">
                                             <input type="checkbox" class="form-check-input" name="teams[]"
-                                                value="<?= $team['id'] ?>" id="team<?= $team['id'] ?>" <?= in_array($team['id'], $current_team_ids) ? 'checked' : '' ?>>
-                                            <label class="form-check-label w-100 h-100" for="team<?= $team['id'] ?>">
+                                                value="<?= (int) $team['id'] ?>" id="team<?= (int) $team['id'] ?>" <?= in_array((int) $team['id'], array_map('intval', $current_team_ids), true) ? 'checked' : '' ?>>
+                                            <label class="form-check-label w-100 h-100" for="team<?= (int) $team['id'] ?>">
                                                 <div class="card team-card p-3">
                                                     <div class="d-flex align-items-center gap-3">
                                                         <img src="<?= $team['team_logo'] ? '../uploads/teams/' . $team['team_logo'] : '../images/default-team.png' ?>"
                                                             alt="<?= htmlspecialchars($team['team_name']) ?>"
                                                             style="width: 50px; height: 50px; border-radius: 50%; object-fit: cover; border: 2px solid #f3f4f6;">
-                                                        <div>
-                                                            <h6 class="mb-0 fw-bold text-dark">
+                                                        <div class="min-w-0">
+                                                            <h6 class="mb-0 fw-bold text-dark text-truncate">
                                                                 <?= htmlspecialchars($team['team_name']) ?>
                                                             </h6>
-                                                            <small
-                                                                class="text-muted fw-medium"><?= $team['team_code'] ?></small>
+                                                            <div class="d-flex flex-wrap align-items-center gap-1 mt-1">
+                                                                <small class="text-muted fw-medium"><?= htmlspecialchars($team['team_code']) ?></small>
+                                                                <?php if (!empty($team['assigned_table_count'])): ?>
+                                                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle" style="font-size: 0.65rem;">
+                                                                        In <?= (int) $team['assigned_table_count'] ?> table<?= (int) $team['assigned_table_count'] > 1 ? 's' : '' ?>
+                                                                    </span>
+                                                                <?php endif; ?>
+                                                            </div>
                                                         </div>
                                                     </div>
                                                 </div>

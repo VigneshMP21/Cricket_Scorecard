@@ -13,6 +13,10 @@ if (isset($_GET['delete']) && is_numeric($_GET['delete'])) {
         // Start transaction
         $pdo->beginTransaction();
 
+        // Unlink any matches explicitly linked to this point table before deletion
+        $stmt = $pdo->prepare("UPDATE matches SET point_table_id = NULL WHERE point_table_id = ?");
+        $stmt->execute([$point_table_id]);
+
         // Delete point table entries first
         $stmt = $pdo->prepare("DELETE FROM point_table_entries WHERE point_table_id = ?");
         $stmt->execute([$point_table_id]);
@@ -128,23 +132,19 @@ $filtered_tournament_options = $selected_year > 0
 // Fetch point tables with applied filters
 $pointTables = [];
 try {
+    $ptMatchWhere = buildCorrelatedPointTableMatchWhereSql('pt', 'm');
     $sql = "
         SELECT pt.*, t.tournament_name, t.tournament_year, t.start_date,
                COUNT(DISTINCT pte.team_id) as team_count,
                (SELECT GROUP_CONCAT(t2.team_logo) FROM point_table_entries pte2 JOIN teams t2 ON pte2.team_id = t2.id WHERE pte2.point_table_id = pt.id) as team_logos,
                (SELECT COUNT(*) FROM matches m 
                 WHERE m.status = 'completed'
-                AND m.team1_id IN (SELECT team_id FROM point_table_entries WHERE point_table_id = pt.id)
-                AND m.team2_id IN (SELECT team_id FROM point_table_entries WHERE point_table_id = pt.id)
+                AND $ptMatchWhere
                ) as match_count,
-               (SELECT SUM(bbb.runs_scored + bbb.extra_runs) 
+               (SELECT COALESCE(SUM(bbb.runs_scored + bbb.extra_runs), 0)
                 FROM ball_by_ball bbb 
                 JOIN matches m ON bbb.match_id = m.id 
-                WHERE (
-                    (m.team1_id IN (SELECT team_id FROM point_table_entries WHERE point_table_id = pt.id))
-                    OR 
-                    (m.team2_id IN (SELECT team_id FROM point_table_entries WHERE point_table_id = pt.id))
-                )
+                WHERE $ptMatchWhere
                ) as total_runs
         FROM point_tables pt
         LEFT JOIN tournaments t ON pt.tournament_id = t.id

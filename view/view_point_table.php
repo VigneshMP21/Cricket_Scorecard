@@ -1,5 +1,6 @@
 <?php
 require_once '../includes/db.php';
+require_once '../includes/point_table_helpers.php';
 
 if (!isset($_GET['id']) || !is_numeric($_GET['id'])) {
     header("Location: ../NavBarList/point_tables.php");
@@ -9,13 +10,15 @@ if (!isset($_GET['id']) || !is_numeric($_GET['id'])) {
 $table_id = (int) $_GET['id'];
 
 try {
+    ensurePointTableSchema($pdo);
+    $ptMatchWhere = buildCorrelatedPointTableMatchWhereSql('pt', 'm');
+
     // Get point table info
     $stmt = $pdo->prepare("
         SELECT pt.*, t.tournament_name,
                (SELECT COUNT(*) FROM matches m 
                 WHERE m.status = 'completed'
-                AND m.team1_id IN (SELECT team_id FROM point_table_entries WHERE point_table_id = pt.id)
-                AND m.team2_id IN (SELECT team_id FROM point_table_entries WHERE point_table_id = pt.id)
+                AND $ptMatchWhere
                ) as match_count
         FROM point_tables pt
         LEFT JOIN tournaments t ON pt.tournament_id = t.id
@@ -43,196 +46,7 @@ try {
     $stmt->execute([$table_id]);
     $teams = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-    $table_data = [];
-    foreach ($teams as $team) {
-        // Fetch all matches for this team (completed OR scheduled)
-        $stmt = $pdo->prepare("
-            SELECT m.id, m.team1_id, m.team2_id, m.winner_id, m.result, m.match_date, m.match_time, m.match_type, m.status,
-                   t1.team_name as t1_name, t1.team_logo as t1_logo,
-                   t2.team_name as t2_name, t2.team_logo as t2_logo
-            FROM matches m 
-            JOIN teams t1 ON m.team1_id = t1.id
-            JOIN teams t2 ON m.team2_id = t2.id
-            WHERE (
-                (m.tournament_id = ?) OR 
-                (m.team1_id IN (SELECT team_id FROM point_table_entries WHERE point_table_id = ?) 
-                 AND m.team2_id IN (SELECT team_id FROM point_table_entries WHERE point_table_id = ?))
-            )
-            AND (m.team1_id = ? OR m.team2_id = ?)
-            ORDER BY m.match_date ASC, m.match_time ASC
-        ");
-        $stmt->execute([$table['tournament_id'], $table_id, $table_id, $team['id'], $team['id']]);
-        $team_matches_all = $stmt->fetchAll(PDO::FETCH_ASSOC);
-
-        $matches_played = 0;
-        $won = 0;
-        $lost = 0;
-        $draw = 0;
-        $nr = 0;
-        $detailed_history = [];
-
-        foreach ($team_matches_all as $tm) {
-            // Stats calculation (only for completed matches)
-            if ($tm['status'] == 'completed') {
-                $matches_played++;
-                if ($tm['result'] == 'tie' || $tm['result'] == 'draw') {
-                    $draw++;
-                } elseif ($tm['winner_id'] == $team['id']) {
-                    $won++;
-                } elseif ($tm['winner_id'] !== null) {
-                    $lost++;
-                } else {
-                    $nr++;
-                }
-            }
-
-            // Prepare detailed history for dropdown
-            $is_team1 = ($tm['team1_id'] == $team['id']);
-            $opponent_name = $is_team1 ? $tm['t2_name'] : $tm['t1_name'];
-            $opponent_logo = $is_team1 ? $tm['t2_logo'] : $tm['t1_logo'];
-
-            // Format result text and color
-            $result_text = "Match Not Started";
-            $result_color = "text-muted";
-
-            if ($tm['status'] == 'completed') {
-                if ($tm['winner_id'] == $team['id'] || ($tm['winner_id'] !== null)) {
-                    // Fetch innings to calculate margin
-                    $stmt_margin = $pdo->prepare("SELECT batting_team_id, total_runs, wickets FROM innings WHERE match_id = ? ORDER BY inning_number ASC");
-                    $stmt_margin->execute([$tm['id']]);
-                    $margin_data = $stmt_margin->fetchAll(PDO::FETCH_ASSOC);
-
-                    $margin_text = "";
-                    if (count($margin_data) > 2) {
-                        $margin_text = "by Super over";
-                    } elseif (count($margin_data) == 2) {
-                        $inn1 = $margin_data[0];
-                        $inn2 = $margin_data[1];
-
-                        if ($tm['winner_id'] == $inn1['batting_team_id']) {
-                            $margin = $inn1['total_runs'] - $inn2['total_runs'];
-                            $margin_text = "by $margin runs";
-                        } else {
-                            $wickets_left = 10 - $inn2['wickets'];
-                            $margin_text = "by $wickets_left wickets";
-                        }
-                    }
-
-                    if ($tm['winner_id'] == $team['id']) {
-                        $result_text = "Won " . $margin_text;
-                        $result_color = "text-success";
-                    } else {
-                        $result_text = "Lost";
-                        $result_color = "text-danger";
-                    }
-                } elseif ($tm['result'] == 'tie' || $tm['result'] == 'draw' || $tm['result'] == 'no result') {
-                    $result_text = ucfirst($tm['result'] ?: 'No Result');
-                    $result_color = "text-info";
-                }
-            }
-
-            $detailed_history[] = [
-                'opponent_name' => $opponent_name,
-                'opponent_logo' => $opponent_logo,
-                'match_type' => $tm['match_type'] ?: 'League',
-                'match_date' => $tm['match_date'],
-                'match_time' => $tm['match_time'],
-                'result_text' => $result_text,
-                'result_color' => $result_color,
-                'status' => $tm['status'],
-                'match_id' => $tm['id']
-            ];
-        }
-
-        $points = ($won * ($table['win_points'] ?? 2)) +
-            ($draw * ($table['draw_points'] ?? 1)) +
-            ($lost * ($table['loss_points'] ?? 0)) +
-            ($nr * ($table['nr_points'] ?? 1));
-
-
-        // NRR Calculation (only for completed matches)
-        $total_runs_scored = 0;
-        $total_overs_faced = 0;
-        $total_runs_conceded = 0;
-        $total_overs_bowled = 0;
-
-        $completed_match_ids = array_filter(array_column($team_matches_all, 'id'), function ($id) use ($team_matches_all) {
-            foreach ($team_matches_all as $m)
-                if ($m['id'] == $id && $m['status'] == 'completed')
-                    return true;
-            return false;
-        });
-
-        if (!empty($completed_match_ids)) {
-            $placeholders = str_repeat('?,', count($completed_match_ids) - 1) . '?';
-            $stmt_innings = $pdo->prepare("
-                SELECT i.batting_team_id, i.total_runs, i.overs_bowled, i.wickets, m.overs as max_overs
-                FROM innings i
-                JOIN matches m ON i.match_id = m.id
-                WHERE m.id IN ($placeholders)
-                AND (i.batting_team_id = ? OR i.bowling_team_id = ?)
-            ");
-            $params = array_merge(array_values($completed_match_ids), [$team['id'], $team['id']]);
-            $stmt_innings->execute($params);
-            $innings_data = $stmt_innings->fetchAll(PDO::FETCH_ASSOC);
-
-            foreach ($innings_data as $inning) {
-                if ($inning['batting_team_id'] == $team['id']) {
-                    $total_runs_scored += $inning['total_runs'];
-                    if ($inning['wickets'] >= 10) {
-                        $total_overs_faced += $inning['max_overs'];
-                    } else {
-                        $overs = (float) $inning['overs_bowled'];
-                        $balls = (floor($overs) * 6) + (($overs * 10) % 10);
-                        $total_overs_faced += $balls / 6;
-                    }
-                } else {
-                    $total_runs_conceded += $inning['total_runs'];
-                    if ($inning['wickets'] >= 10) {
-                        $total_overs_bowled += $inning['max_overs'];
-                    } else {
-                        $overs = (float) $inning['overs_bowled'];
-                        $balls = (floor($overs) * 6) + (($overs * 10) % 10);
-                        $total_overs_bowled += $balls / 6;
-                    }
-                }
-            }
-        }
-
-        $nrr = 0.000;
-        if ($total_overs_faced > 0 && $total_overs_bowled > 0) {
-            $run_rate_for = $total_runs_scored / $total_overs_faced;
-            $run_rate_against = $total_runs_conceded / $total_overs_bowled;
-            $nrr = $run_rate_for - $run_rate_against;
-        }
-
-        $table_data[] = [
-            'team_id' => $team['id'],
-            'team_name' => $team['team_name'],
-            'team_code' => $team['team_code'],
-            'team_logo' => $team['team_logo'],
-            'played' => $matches_played,
-            'won' => $won,
-            'lost' => $lost,
-            'draw' => $draw,
-            'nr' => $nr,
-            'points' => $points,
-            'nrr' => $nrr,
-            'history' => $detailed_history
-        ];
-
-    }
-
-    // Sorting: Points DESC, Wins DESC, NRR DESC, Name ASC
-    usort($table_data, function ($a, $b) {
-        if ($b['points'] != $a['points'])
-            return $b['points'] - $a['points'];
-        if ($b['won'] != $a['won'])
-            return $b['won'] - $a['won'];
-        if ($b['nrr'] != $a['nrr'])
-            return $b['nrr'] > $a['nrr'] ? 1 : -1;
-        return strcmp($a['team_name'], $b['team_name']);
-    });
+    $table_data = computePointTableStandings($pdo, $table, $teams, true);
 
     $qualify_count = $table['qualify_count'] ?? 4;
     ?>
@@ -588,6 +402,11 @@ try {
                     <div class="d-flex gap-2 gap-md-3 overflow-x-auto pb-1 stats-scroll-container">
                         <div class="stats-badge px-3 py-2 rounded-3 bg-light border flex-shrink-0">
                             <small class="text-muted d-block text-uppercase fw-bold letter-spacing-1"
+                                style="font-size: 0.65rem;">Match Type</small>
+                            <span class="fw-bold text-dark"><?= htmlspecialchars(!empty($table['table_type']) ? $table['table_type'] : 'League Match') ?></span>
+                        </div>
+                        <div class="stats-badge px-3 py-2 rounded-3 bg-light border flex-shrink-0">
+                            <small class="text-muted d-block text-uppercase fw-bold letter-spacing-1"
                                 style="font-size: 0.65rem;">Total Teams</small>
                             <span class="fw-bold text-dark"><?= count($teams) ?></span>
                         </div>
@@ -610,7 +429,7 @@ try {
                 <div class="card-body p-0">
                     <div class="bg-dark text-white py-3 px-4 d-flex justify-content-between align-items-center">
                         <h5 class="mb-0 fw-bold" style="font-size: 1rem;"><i
-                                class="fas fa-list-ol me-2 text-warning"></i>League Standings</h5>
+                                class="fas fa-list-ol me-2 text-warning"></i><?= htmlspecialchars(!empty($table['table_type']) ? $table['table_type'] . ' Standings' : 'League Standings') ?></h5>
                         <div class="d-none d-md-block">
                             <small class="opacity-75">Sorted by: Points > Wins > NRR</small>
                         </div>

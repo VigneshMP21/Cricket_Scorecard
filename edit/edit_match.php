@@ -77,30 +77,36 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
 
-        // Resolve optional tournament and selected match_type
+        $team1Id = (int) $_POST['team1_id'];
+        $team2Id = (int) $_POST['team2_id'];
+
+        // Resolve optional tournament, selected match_type, and associated point table
         $selection = validateAndResolveMatchFormInput(
             $pdo,
             $_POST['tournament_id'] ?? null,
-            $_POST['match_type'] ?? ($match['match_type'] ?? 'League')
+            $_POST['match_type'] ?? ($match['match_type'] ?? 'League'),
+            $team1Id,
+            $team2Id
         );
 
         // Update match
         $stmt = $pdo->prepare("
             UPDATE matches SET
                 team1_id = ?, team2_id = ?, match_date = ?, match_time = ?, venue = ?,
-                match_type = ?, overs = ?, tournament_id = ?, updated_at = CURRENT_TIMESTAMP()
+                match_type = ?, overs = ?, tournament_id = ?, point_table_id = ?, updated_at = CURRENT_TIMESTAMP()
             WHERE id = ?
         ");
 
         $stmt->execute([
-            (int) $_POST['team1_id'],
-            (int) $_POST['team2_id'],
+            $team1Id,
+            $team2Id,
             $_POST['match_date'],
             $_POST['match_time'],
             trim($_POST['venue']),
             $selection['match_type'],
             (int) ($_POST['overs'] ?? 20),
             $selection['tournament_id'],
+            $selection['point_table_id'],
             $match_id
         ]);
 

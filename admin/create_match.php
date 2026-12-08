@@ -286,14 +286,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             throw new Exception("Match date and time cannot be in the past.");
         }
 
-        // Resolve optional tournament and selected match type
+        $team1Id = (int) $_POST['team1_id'];
+        $team2Id = (int) $_POST['team2_id'];
+
+        // Resolve optional tournament, selected match type, and matching point table
         $selection = validateAndResolveMatchFormInput(
             $pdo,
             $_POST['tournament_id'] ?? null,
-            $_POST['match_type'] ?? 'League'
+            $_POST['match_type'] ?? 'League',
+            $team1Id,
+            $team2Id
         );
         $tournament_id = $selection['tournament_id'];
         $match_type = $selection['match_type'];
+        $point_table_id = $selection['point_table_id'];
 
         // Generate unique match code
         $match_date = $_POST['match_date'];
@@ -322,20 +328,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $stmt = $pdo->prepare("
             INSERT INTO matches (
                 match_code, team1_id, team2_id, match_date, match_time, venue, match_type, 
-                overs, tournament_id, status, created_by
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'upcoming', ?)
+                overs, tournament_id, point_table_id, status, created_by
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'upcoming', ?)
         ");
 
         $stmt->execute([
             $match_code,
-            (int) $_POST['team1_id'],
-            (int) $_POST['team2_id'],
+            $team1Id,
+            $team2Id,
             $_POST['match_date'],
             $_POST['match_time'],
             trim($_POST['venue']),
             $match_type,
             (int) ($_POST['overs'] ?? 20),
             $tournament_id,
+            $point_table_id,
             $_SESSION['user_id']
         ]);
 

@@ -130,11 +130,12 @@ function normalizeMatchTypeSelection(?string $rawType): string
 }
 
 /**
- * Validate optional tournament + selected match_type and resolve storage values.
+ * Validate optional tournament + selected match_type and resolve storage values
+ * (including matching point_table_id when both teams belong to a table of that match type).
  *
- * @return array{tournament_id: ?int, match_type: string}
+ * @return array{tournament_id: ?int, match_type: string, point_table_id: ?int}
  */
-function validateAndResolveMatchFormInput(PDO $pdo, $rawTournamentId, $rawMatchType): array
+function validateAndResolveMatchFormInput(PDO $pdo, $rawTournamentId, $rawMatchType, int $team1Id = 0, int $team2Id = 0): array
 {
     $tournamentId = ($rawTournamentId !== null && $rawTournamentId !== '') ? (int) $rawTournamentId : null;
     if ($tournamentId !== null && $tournamentId <= 0) {
@@ -154,9 +155,15 @@ function validateAndResolveMatchFormInput(PDO $pdo, $rawTournamentId, $rawMatchT
         $cleanMatchType = 'League';
     }
 
+    $resolvedMatchType = resolveMatchTypeForStorage($pdo, $cleanMatchType);
+    $pointTableId = ($team1Id > 0 && $team2Id > 0)
+        ? resolvePointTableIdForMatch($pdo, $tournamentId, $resolvedMatchType, $team1Id, $team2Id)
+        : null;
+
     return [
         'tournament_id' => $tournamentId,
-        'match_type' => resolveMatchTypeForStorage($pdo, $cleanMatchType),
+        'match_type' => $resolvedMatchType,
+        'point_table_id' => $pointTableId,
     ];
 }
 

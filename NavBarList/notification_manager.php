@@ -1,6 +1,7 @@
 <?php
 require_once '../includes/db.php';
 require_once '../includes/onesignal_utils.php';
+require_once '../includes/point_table_helpers.php';
 
 if (file_exists(__DIR__ . '/../vendor/autoload.php')) {
     require_once __DIR__ . '/../vendor/autoload.php';
@@ -803,6 +804,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['send_notification']))
                 $table = $stmt->fetch(PDO::FETCH_ASSOC);
 
                 if ($table) {
+                    ensurePointTableSchema($pdo);
                     $stmt = $pdo->prepare("
                         SELECT t.id, t.team_name, t.team_code, t.team_logo
                         FROM point_table_entries pte
@@ -813,122 +815,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['send_notification']))
                     $stmt->execute([$table_id]);
                     $teams = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-                    $table_data = [];
-                    foreach ($teams as $team) {
-                        $stmt_matches = $pdo->prepare("
-                            SELECT m.id, m.team1_id, m.team2_id, m.winner_id, m.result, m.match_date, m.match_time, m.match_type, m.status,
-                                   t1.team_name as t1_name, t1.team_logo as t1_logo,
-                                   t2.team_name as t2_name, t2.team_logo as t2_logo
-                            FROM matches m 
-                            JOIN teams t1 ON m.team1_id = t1.id
-                            JOIN teams t2 ON m.team2_id = t2.id
-                            WHERE (
-                                (m.tournament_id = ?) OR 
-                                (m.team1_id IN (SELECT team_id FROM point_table_entries WHERE point_table_id = ?) 
-                                 AND m.team2_id IN (SELECT team_id FROM point_table_entries WHERE point_table_id = ?))
-                            )
-                            AND (m.team1_id = ? OR m.team2_id = ?)
-                        ");
-                        $stmt_matches->execute([$table['tournament_id'], $table_id, $table_id, $team['id'], $team['id']]);
-                        $team_matches_all = $stmt_matches->fetchAll(PDO::FETCH_ASSOC);
-
-                        $matches_played = 0;
-                        $won = 0;
-                        $lost = 0;
-                        $draw = 0;
-                        $nr = 0;
-                        foreach ($team_matches_all as $tm) {
-                            if ($tm['status'] == 'completed') {
-                                $matches_played++;
-                                if ($tm['result'] == 'tie' || $tm['result'] == 'draw') {
-                                    $draw++;
-                                } elseif ($tm['winner_id'] == $team['id']) {
-                                    $won++;
-                                } elseif ($tm['winner_id'] !== null) {
-                                    $lost++;
-                                } else {
-                                    $nr++;
-                                }
-                            }
-                        }
-
-                        $points = ($won * ($table['win_points'] ?? 2)) +
-                            ($draw * ($table['draw_points'] ?? 1)) +
-                            ($lost * ($table['loss_points'] ?? 0)) +
-                            ($nr * ($table['nr_points'] ?? 1));
-
-                        $total_overs_faced = 0;
-                        $total_overs_bowled = 0;
-                        $total_runs_scored = 0;
-                        $total_runs_conceded = 0;
-
-                        $completed_match_ids = array_filter(array_column($team_matches_all, 'id'), function ($id) use ($team_matches_all) {
-                            foreach ($team_matches_all as $m)
-                                if ($m['id'] == $id && $m['status'] == 'completed')
-                                    return true;
-                            return false;
-                        });
-                        if (!empty($completed_match_ids)) {
-                            $placeholders = str_repeat('?,', count($completed_match_ids) - 1) . '?';
-                            $stmt_innings = $pdo->prepare("
-                                SELECT i.batting_team_id, i.total_runs, i.overs_bowled, i.wickets, m.overs as max_overs
-                                FROM innings i
-                                JOIN matches m ON i.match_id = m.id
-                                WHERE m.id IN ($placeholders)
-                                AND (i.batting_team_id = ? OR i.bowling_team_id = ?)
-                            ");
-                            $params = array_merge(array_values($completed_match_ids), [$team['id'], $team['id']]);
-                            $stmt_innings->execute($params);
-                            $innings_data = $stmt_innings->fetchAll(PDO::FETCH_ASSOC);
-
-                            foreach ($innings_data as $inning) {
-                                if ($inning['batting_team_id'] == $team['id']) {
-                                    $total_runs_scored += $inning['total_runs'];
-                                    if ($inning['wickets'] >= 10) {
-                                        $total_overs_faced += $inning['max_overs'];
-                                    } else {
-                                        $overs = (float) $inning['overs_bowled'];
-                                        $balls = (floor($overs) * 6) + (($overs * 10) % 10);
-                                        $total_overs_faced += $balls / 6;
-                                    }
-                                } else {
-                                    $total_runs_conceded += $inning['total_runs'];
-                                    if ($inning['wickets'] >= 10) {
-                                        $total_overs_bowled += $inning['max_overs'];
-                                    } else {
-                                        $overs = (float) $inning['overs_bowled'];
-                                        $balls = (floor($overs) * 6) + (($overs * 10) % 10);
-                                        $total_overs_bowled += $balls / 6;
-                                    }
-                                }
-                            }
-                        }
-
-                        $nrr = 0.000;
-                        if ($total_overs_faced > 0 && $total_overs_bowled > 0) {
-                            $run_rate_for = $total_runs_scored / $total_overs_faced;
-                            $run_rate_against = $total_runs_conceded / $total_overs_bowled;
-                            $nrr = $run_rate_for - $run_rate_against;
-                        }
-
-                        $table_data[] = [
-                            'team_name' => $team['team_name'],
-                            'won' => $won,
-                            'lost' => $lost + $draw + $nr, 
-                            'points' => $points,
-                            'nrr' => number_format($nrr, 3),
+                    $computedStandings = computePointTableStandings($pdo, $table, $teams, false);
+                    $table_data = array_map(static function (array $row): array {
+                        return [
+                            'team_name' => $row['team_name'],
+                            'won' => $row['won'],
+                            'lost' => $row['lost'] + $row['draw'] + $row['nr'],
+                            'points' => $row['points'],
+                            'nrr' => number_format($row['nrr'], 3),
                         ];
-                    }
-
-                    usort($table_data, function ($a, $b) {
-                        if ($b['points'] != $a['points'])
-                            return $b['points'] - $a['points'];
-                        if ($b['won'] != $a['won'])
-                            return $b['won'] - $a['won'];
-                        if ($b['nrr'] != $a['nrr'])
-                            return $b['nrr'] > $a['nrr'] ? 1 : -1;
-                        return strcmp($a['team_name'], $b['team_name']);
-                    });
+                    }, $computedStandings);
 
                     $qualify_count = $table['qualify_count'] ?? 4;
                     

@@ -208,16 +208,10 @@ if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'admin') {
 
 ensurePointTableSchema($pdo);
 
-// Fetch teams (excluding those already in point tables)
+// Fetch all existing teams (including teams already participating in other point tables)
 $teams = [];
 try {
-    $stmt = $pdo->query("
-        SELECT id, team_name, team_logo, team_code 
-        FROM teams 
-        WHERE id NOT IN (SELECT DISTINCT team_id FROM point_table_entries)
-        ORDER BY team_name
-    ");
-    $teams = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    $teams = fetchSelectableTeamsForPointTable($pdo);
 } catch (PDOException $e) {
     // Handle error
 }
@@ -241,9 +235,14 @@ $form = [
     'nr_points' => 1,
     'qualify_count' => 4,
 ];
+$selected_team_ids = [];
 
 // Handle form submission
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $selected_team_ids = array_values(array_unique(array_filter(
+        array_map('intval', (array) ($_POST['teams'] ?? [])),
+        static fn(int $id): bool => $id > 0
+    )));
     $form = [
         'table_name' => trim((string) ($_POST['table_name'] ?? '')),
         'table_type' => trim((string) ($_POST['table_type'] ?? '')),
@@ -274,10 +273,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             throw new Exception("Selected tournament does not exist.");
         }
 
-        $selected_teams = $_POST['teams'] ?? [];
-        if (count($selected_teams) < 2) {
-            throw new Exception("Please select at least 2 teams.");
-        }
+        $selected_teams = sanitizeAndValidateSelectedTeamIds($pdo, $selected_team_ids);
+        $selected_team_ids = $selected_teams;
+
+        $pdo->beginTransaction();
 
         // Insert point table
         $stmt = $pdo->prepare("
@@ -298,22 +297,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $_SESSION['user_id']
         ]);
 
-        $point_table_id = $pdo->lastInsertId();
+        $point_table_id = (int) $pdo->lastInsertId();
 
-        // Insert selected teams and build names list for notification
+        // Insert existing selected teams without duplicating team rows and build names list for notification
         $stmt = $pdo->prepare("INSERT INTO point_table_entries (point_table_id, team_id) VALUES (?, ?)");
+        $team_names_by_id = [];
+        foreach ($teams as $t) {
+            $team_names_by_id[(int) $t['id']] = $t['team_name'];
+        }
         $team_names_list = [];
         foreach ($selected_teams as $team_id) {
-            $stmt->execute([$point_table_id, (int) $team_id]);
-            
-            // Find team name from $teams array
-            foreach ($teams as $t) {
-                if ($t['id'] == $team_id) {
-                    $team_names_list[] = $t['team_name'];
-                    break;
-                }
+            $stmt->execute([$point_table_id, $team_id]);
+            if (isset($team_names_by_id[$team_id])) {
+                $team_names_list[] = $team_names_by_id[$team_id];
             }
         }
+
+        $pdo->commit();
 
         // 🔔 Send Notification
         try {
@@ -374,6 +374,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit();
 
     } catch (Exception $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
         $error = $e->getMessage();
     }
 }
@@ -677,7 +680,7 @@ require_once '../includes/header.php';
                                     <i class="fas fa-users-slash fa-4x opacity-50"></i>
                                 </div>
                                 <h4 class="fw-bold text-dark">No Teams Available</h4>
-                                <p class="text-muted mb-4">All teams are already assigned to existing point tables.</p>
+                                <p class="text-muted mb-4">No existing teams found. Create teams first before creating a point table.</p>
                                 <div class="d-flex justify-content-center gap-3">
                                     <a href="../NavBarList/point_tables.php" class="btn btn-action btn-back">
                                         <i class="fas fa-list"></i> View Tables
@@ -748,7 +751,7 @@ require_once '../includes/header.php';
                                     <div class="d-flex">
                                         <i class="fas fa-info-circle text-info mt-1 me-3"></i>
                                         <div>
-                                            <strong>Note:</strong> Only teams that are not already assigned to any point table are shown here. 
+                                            <strong>Note:</strong> All existing teams are shown below, including teams from previously created point tables. Selecting an existing team reuses it without duplicating team records.
                                         </div>
                                     </div>
                                 </div>
@@ -757,16 +760,23 @@ require_once '../includes/header.php';
                                     <?php foreach ($teams as $team): ?>
                                             <div class="col-md-4 col-sm-6">
                                                 <div class="team-checkbox-card h-100">
-                                                    <input type="checkbox" class="form-check-input" name="teams[]" value="<?= $team['id'] ?>" id="team<?= $team['id'] ?>">
-                                                    <label class="form-check-label w-100 h-100" for="team<?= $team['id'] ?>">
+                                                    <input type="checkbox" class="form-check-input" name="teams[]" value="<?= (int) $team['id'] ?>" id="team<?= (int) $team['id'] ?>" <?= in_array((int) $team['id'], $selected_team_ids, true) ? 'checked' : '' ?>>
+                                                    <label class="form-check-label w-100 h-100" for="team<?= (int) $team['id'] ?>">
                                                         <div class="card team-card p-3">
                                                             <div class="d-flex align-items-center gap-3">
                                                                 <img src="<?= $team['team_logo'] ? '../uploads/teams/' . $team['team_logo'] : '../images/default-team.png' ?>" 
                                                                      alt="<?= htmlspecialchars($team['team_name']) ?>"
                                                                      style="width: 50px; height: 50px; border-radius: 50%; object-fit: cover; border: 2px solid #f3f4f6;">
-                                                                <div>
-                                                                    <h6 class="mb-0 fw-bold text-dark"><?= htmlspecialchars($team['team_name']) ?></h6>
-                                                                    <small class="text-muted fw-medium"><?= $team['team_code'] ?></small>
+                                                                <div class="min-w-0">
+                                                                    <h6 class="mb-0 fw-bold text-dark text-truncate"><?= htmlspecialchars($team['team_name']) ?></h6>
+                                                                    <div class="d-flex flex-wrap align-items-center gap-1 mt-1">
+                                                                        <small class="text-muted fw-medium"><?= htmlspecialchars($team['team_code']) ?></small>
+                                                                        <?php if (!empty($team['assigned_table_count'])): ?>
+                                                                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle" style="font-size: 0.65rem;">
+                                                                                In <?= (int) $team['assigned_table_count'] ?> table<?= (int) $team['assigned_table_count'] > 1 ? 's' : '' ?>
+                                                                            </span>
+                                                                        <?php endif; ?>
+                                                                    </div>
                                                                 </div>
                                                             </div>
                                                         </div>
