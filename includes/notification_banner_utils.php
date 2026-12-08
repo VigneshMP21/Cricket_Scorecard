@@ -105,11 +105,11 @@ if (!function_exists('generate_match_started_notification_banner')) {
         .banner-container::before {
             content: ''; position: absolute; inset: 0;
             background: url('{$stadium_bg}') center/cover no-repeat;
-            opacity: 0.34; z-index: 0;
+            opacity: 0.86; z-index: 0;
         }
         .bg-scrim {
             position: absolute; inset: 0; z-index: 1;
-            background: linear-gradient(180deg, rgba(4, 9, 20, 0.72) 0%, rgba(7, 15, 30, 0.56) 50%, rgba(4, 9, 20, 0.88) 100%);
+            background: linear-gradient(180deg, rgba(4, 9, 20, 0.42) 0%, rgba(4, 9, 20, 0.14) 50%, rgba(4, 9, 20, 0.56) 100%);
         }
         .frame-border {
             position: absolute; inset: 12px; z-index: 2; border-radius: 18px;
@@ -158,9 +158,9 @@ if (!function_exists('generate_match_started_notification_banner')) {
         .match-arena {
             display: flex; align-items: flex-start; justify-content: space-between; gap: 18px;
             flex: 1; padding: 20px 20px 14px; margin: 6px 0;
-            background: linear-gradient(180deg, rgba(15, 23, 42, 0.54) 0%, rgba(15, 23, 42, 0.30) 100%);
-            border: 1px solid rgba(255, 255, 255, 0.10); border-radius: 18px;
-            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+            background: rgba(8, 15, 30, 0.12);
+            border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 18px;
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
         }
         .team-panel {
             flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
@@ -184,7 +184,7 @@ if (!function_exists('generate_match_started_notification_banner')) {
         }
         .team-name {
             font-size: 21px; font-weight: 800; line-height: 1.2; color: #ffffff;
-            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.75);
+            text-shadow: 0 2px 12px rgba(0, 0, 0, 0.95), 0 0 6px rgba(0, 0, 0, 0.85);
             max-width: 248px; min-height: 50px; word-wrap: break-word;
             display: flex; align-items: center; justify-content: center;
         }
