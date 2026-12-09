@@ -241,7 +241,7 @@ try {
 
     /* Mobile Responsive Styles */
     @media (max-width: 767px) {
-        .container-fluid {
+        .ranking-page-shell {
             padding-left: 10px;
             padding-right: 10px;
         }
@@ -351,12 +351,12 @@ try {
     }
 
     @media (max-width: 480px) {
-        .container-fluid {
+        .ranking-page-shell {
             padding: 12px 10px 24px !important;
             overflow-x: hidden;
         }
 
-        .container-fluid > .row.justify-content-center {
+        .ranking-page-shell > .row.justify-content-center {
             margin-left: 0 !important;
             margin-right: 0 !important;
         }
@@ -531,7 +531,7 @@ try {
     }
 
     @media (max-width: 400px) {
-        .container-fluid {
+        .ranking-page-shell {
             padding: 10px 8px 20px !important;
         }
 
@@ -600,7 +600,7 @@ try {
     }
 </style>
 
-<div class="container-fluid py-4"
+<div class="container-fluid ranking-page-shell py-4"
     style="background: linear-gradient(135deg, rgba(248, 250, 252, 0.8) 0%, rgba(226, 232, 240, 0.8) 100%); min-height: calc(100vh - 120px);">
     <div class="row justify-content-center">
         <div class="col-xl-10">
