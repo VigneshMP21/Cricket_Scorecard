@@ -649,18 +649,8 @@ function buildBannerHtml(array $team, array $players, string $bgUrl, string $clo
 <html>
 <head>
     <meta charset="UTF-8">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;700;800&family=Teko:wght@600;700&display=swap">
     <style>
-        @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700;800;900&family=Teko:wght@600;700&display=swap');
-        :root {
-            --gold-light: #fef08a;
-            --gold-primary: #facc15;
-            --gold-rich: #f59e0b;
-            --gold-deep: #b45309;
-            --royal-deep: #040b1d;
-            --royal-mid: #0b2256;
-            --royal-bright: #1d4ed8;
-            --team-accent: {$teamAccent};
-        }
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body {
             width: 1080px;
@@ -768,14 +758,40 @@ function buildBannerHtml(array $team, array $players, string $bgUrl, string $clo
                 radial-gradient(ellipse 92% 22% at 50% 60%, rgba(59, 130, 246, 0.12), transparent 74%),
                 radial-gradient(ellipse 110% 22% at 50% 90%, rgba(250, 204, 21, 0.11), transparent 75%);
         }
-        .particles-svg {
+        .sparks {
             position: absolute;
             inset: 0;
-            width: 1080px;
-            height: 1920px;
             pointer-events: none;
             z-index: 2;
         }
+        .s {
+            position: absolute;
+            border-radius: 50%;
+            background: radial-gradient(circle, #fffbeb 0%, #facc15 55%, transparent 100%);
+        }
+        .sb {
+            position: absolute;
+            border-radius: 50%;
+            background: radial-gradient(circle, rgba(253, 224, 71, 0.34) 0%, rgba(245, 158, 11, 0.12) 60%, transparent 100%);
+        }
+        .s1 { left: 84px; top: 110px; width: 10px; height: 10px; }
+        .s2 { left: 162px; top: 184px; width: 7px; height: 7px; }
+        .s3 { left: 940px; top: 94px; width: 11px; height: 11px; }
+        .s4 { left: 864px; top: 196px; width: 6px; height: 6px; }
+        .s5 { left: 48px; top: 340px; width: 9px; height: 9px; }
+        .s6 { left: 1024px; top: 480px; width: 8px; height: 8px; }
+        .s7 { left: 36px; top: 760px; width: 7px; height: 7px; }
+        .s8 { left: 1038px; top: 890px; width: 10px; height: 10px; }
+        .s9 { left: 46px; top: 1190px; width: 9px; height: 9px; }
+        .s10 { left: 1028px; top: 1340px; width: 8px; height: 8px; }
+        .s11 { left: 84px; top: 1560px; width: 10px; height: 10px; }
+        .s12 { left: 982px; top: 1610px; width: 11px; height: 11px; }
+        .s13 { left: 140px; top: 1820px; width: 8px; height: 8px; }
+        .s14 { left: 932px; top: 1832px; width: 9px; height: 9px; }
+        .sb1 { left: 96px; top: 126px; width: 28px; height: 28px; }
+        .sb2 { left: 946px; top: 120px; width: 32px; height: 32px; }
+        .sb3 { left: 54px; top: 1622px; width: 36px; height: 36px; }
+        .sb4 { left: 990px; top: 1642px; width: 32px; height: 32px; }
         /* Outer broadcast metallic frame */
         .broadcast-frame {
             position: absolute;
@@ -822,7 +838,7 @@ function buildBannerHtml(array $team, array $players, string $bgUrl, string $clo
             position: absolute;
             inset: -7px;
             border-radius: 50%;
-            border: 2px solid var(--team-accent);
+            border: 2px solid {$teamAccent};
             opacity: 0.48;
         }
         .team-logo-core {
@@ -910,7 +926,7 @@ function buildBannerHtml(array $team, array $players, string $bgUrl, string $clo
             width: 240px;
             height: 4px;
             border-radius: 999px;
-            background: linear-gradient(90deg, var(--team-accent) 0%, #facc15 55%, transparent 100%);
+            background: linear-gradient(90deg, {$teamAccent} 0%, #facc15 55%, transparent 100%);
             margin-top: 2px;
         }
         /* Broadcast Squad Ribbon */
@@ -1079,8 +1095,7 @@ function buildBannerHtml(array $team, array $players, string $bgUrl, string $clo
             flex: 1;
             min-height: 88px;
             padding: 11px 12px 10px;
-            background:
-                linear-gradient(180deg, #0f2454 0%, #091738 50%, #040b1d 100%);
+            background: linear-gradient(#0f2454, #040b1d);
             border-top: 2px solid #facc15;
             display: flex;
             flex-direction: column;
@@ -1283,45 +1298,26 @@ function buildBannerHtml(array $team, array $players, string $bgUrl, string $clo
             <div class="floodlight-halo-top"></div>
         </div>
         <div class="smoke-layer"></div>
-        <svg class="particles-svg" viewBox="0 0 1080 1920" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-            <defs>
-                <radialGradient id="goldSpark" cx="50%" cy="50%" r="50%">
-                    <stop offset="0%" stop-color="#fffbeb" stop-opacity="1"/>
-                    <stop offset="45%" stop-color="#facc15" stop-opacity="0.88"/>
-                    <stop offset="100%" stop-color="#f59e0b" stop-opacity="0"/>
-                </radialGradient>
-                <radialGradient id="goldBokeh" cx="50%" cy="50%" r="50%">
-                    <stop offset="0%" stop-color="#fde047" stop-opacity="0.34"/>
-                    <stop offset="60%" stop-color="#f59e0b" stop-opacity="0.12"/>
-                    <stop offset="100%" stop-color="#f59e0b" stop-opacity="0"/>
-                </radialGradient>
-            </defs>
-            <circle cx="110" cy="140" r="14" fill="url(#goldBokeh)"/>
-            <circle cx="962" cy="136" r="16" fill="url(#goldBokeh)"/>
-            <circle cx="72" cy="1640" r="18" fill="url(#goldBokeh)"/>
-            <circle cx="1008" cy="1660" r="16" fill="url(#goldBokeh)"/>
-            <circle cx="88" cy="112" r="5" fill="url(#goldSpark)"/>
-            <circle cx="164" cy="186" r="3.5" fill="url(#goldSpark)"/>
-            <circle cx="236" cy="84" r="2.8" fill="url(#goldSpark)"/>
-            <circle cx="942" cy="96" r="5.5" fill="url(#goldSpark)"/>
-            <circle cx="866" cy="198" r="3" fill="url(#goldSpark)"/>
-            <circle cx="788" cy="78" r="2.8" fill="url(#goldSpark)"/>
-            <circle cx="1018" cy="244" r="4" fill="url(#goldSpark)"/>
-            <circle cx="52" cy="340" r="4.5" fill="url(#goldSpark)"/>
-            <circle cx="1028" cy="480" r="4" fill="url(#goldSpark)"/>
-            <circle cx="38" cy="760" r="3.5" fill="url(#goldSpark)"/>
-            <circle cx="1042" cy="890" r="5" fill="url(#goldSpark)"/>
-            <circle cx="48" cy="1190" r="4.5" fill="url(#goldSpark)"/>
-            <circle cx="1032" cy="1340" r="4" fill="url(#goldSpark)"/>
-            <circle cx="86" cy="1560" r="5" fill="url(#goldSpark)"/>
-            <circle cx="198" cy="1680" r="3.5" fill="url(#goldSpark)"/>
-            <circle cx="984" cy="1610" r="5.5" fill="url(#goldSpark)"/>
-            <circle cx="872" cy="1710" r="3.5" fill="url(#goldSpark)"/>
-            <circle cx="142" cy="1824" r="4" fill="url(#goldSpark)"/>
-            <circle cx="936" cy="1836" r="4.5" fill="url(#goldSpark)"/>
-            <circle cx="312" cy="1848" r="3" fill="url(#goldSpark)"/>
-            <circle cx="764" cy="1854" r="3" fill="url(#goldSpark)"/>
-        </svg>
+        <div class="sparks">
+            <span class="sb sb1"></span>
+            <span class="sb sb2"></span>
+            <span class="sb sb3"></span>
+            <span class="sb sb4"></span>
+            <span class="s s1"></span>
+            <span class="s s2"></span>
+            <span class="s s3"></span>
+            <span class="s s4"></span>
+            <span class="s s5"></span>
+            <span class="s s6"></span>
+            <span class="s s7"></span>
+            <span class="s s8"></span>
+            <span class="s s9"></span>
+            <span class="s s10"></span>
+            <span class="s s11"></span>
+            <span class="s s12"></span>
+            <span class="s s13"></span>
+            <span class="s s14"></span>
+        </div>
         <div class="broadcast-frame"></div>
         <div class="content">
             <div class="team-header">
