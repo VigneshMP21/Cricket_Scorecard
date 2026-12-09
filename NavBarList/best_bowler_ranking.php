@@ -366,27 +366,126 @@ try {
 
     @media (max-width: 480px) {
         .container-fluid {
-            padding-left: 2px !important;
-            padding-right: 2px !important;
+            padding: 12px 10px 24px !important;
+            overflow-x: hidden;
+        }
+
+        .container-fluid > .row.justify-content-center {
+            margin-left: 0 !important;
+            margin-right: 0 !important;
+        }
+
+        .col-xl-10 {
+            padding-left: 0 !important;
+            padding-right: 0 !important;
+        }
+
+        .col-xl-10 > .d-flex.justify-content-between {
+            align-items: flex-start !important;
+            gap: 8px;
+            margin-bottom: 12px !important;
+        }
+
+        h2 {
+            font-size: 1.12rem !important;
+            line-height: 1.25;
+            margin-bottom: 2px !important;
+        }
+
+        .col-xl-10 > .d-flex p.text-muted {
+            font-size: 0.74rem !important;
+            line-height: 1.3;
+        }
+
+        .badge.bg-primary {
+            padding: 5px 10px !important;
+            font-size: 0.68rem !important;
+        }
+
+        .alert.alert-primary {
+            padding: 10px 12px !important;
+            margin-bottom: 12px !important;
+            border-radius: 12px !important;
+        }
+
+        .alert.alert-primary .fs-4 {
+            font-size: 1.05rem !important;
+            margin-right: 10px !important;
+        }
+
+        .alert.alert-primary small {
+            font-size: 0.7rem !important;
+            line-height: 1.35;
+        }
+
+        .card.border-0.shadow-lg {
+            border-radius: 14px !important;
         }
 
         .table {
+            width: 100% !important;
+            table-layout: fixed;
             font-size: 0.7rem;
         }
 
         .table thead th {
-            padding: 0.25rem 0.1rem;
-            font-size: 0.65rem;
-            font-weight: 900 !important;
-            color: #000;
+            padding: 8px 2px !important;
+            font-size: 0.62rem !important;
+            line-height: 1.15;
+            font-weight: 800 !important;
+            letter-spacing: 0.01em !important;
+            color: #0f172a;
+            white-space: normal !important;
+            vertical-align: middle;
+        }
+
+        th[style*="width: 80px"],
+        .table thead th:first-child {
+            width: 36px !important;
+            border-top-left-radius: 14px !important;
+        }
+
+        .table thead th:nth-child(2),
+        .ranking-row td:nth-child(2) {
+            padding-left: 6px !important;
+        }
+
+        .table thead th:nth-child(3) {
+            width: 50px;
+        }
+
+        .table thead th:nth-child(4) {
+            width: 40px;
+        }
+
+        .table thead th:nth-child(5) {
+            width: 42px;
+        }
+
+        .table thead th:last-child {
+            width: 58px;
+            border-top-right-radius: 14px !important;
         }
 
         .table tbody td {
-            padding: 0.25rem 0.1rem;
+            padding: 8px 2px !important;
+            vertical-align: middle;
         }
 
-        th[style*="width: 80px"] {
-            width: 40px !important;
+        .ranking-row td:nth-child(2) .d-flex {
+            min-width: 0;
+        }
+
+        .ranking-row td:nth-child(2) .d-flex > div {
+            min-width: 0;
+            flex: 1;
+        }
+
+        .ranking-row td:nth-child(2) .fw-bold.text-dark,
+        .ranking-row td:nth-child(2) .text-muted.small {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
         }
 
         .badge.rounded-circle {
@@ -399,11 +498,12 @@ try {
         .rounded-circle.me-3 {
             width: 28px !important;
             height: 28px !important;
-            margin-right: 0.4rem !important;
+            margin-right: 6px !important;
+            flex-shrink: 0;
         }
 
         .fw-bold.text-dark {
-            font-size: 0.75rem !important;
+            font-size: 0.74rem !important;
             line-height: 1.2;
         }
 
@@ -416,33 +516,106 @@ try {
         }
 
         .badge.bg-success.rounded-pill {
-            font-size: 0.65rem !important;
-            padding: 0.2rem 0.4rem !important;
+            font-size: 0.64rem !important;
+            padding: 3px 6px !important;
         }
 
         .ps-4 {
-            padding-left: 0.2rem !important;
+            padding-left: 6px !important;
         }
 
         .pe-4 {
-            padding-right: 0.2rem !important;
+            padding-right: 6px !important;
         }
 
         .player-card {
-            padding: 1rem !important;
+            padding: 1.15rem !important;
+            margin: 0.75rem;
         }
 
         .player-card img {
-            width: 200px !important;
-            height: 200px !important;
+            width: 140px !important;
+            height: 140px !important;
         }
 
         .player-card h3 {
-            font-size: 1.125rem;
+            font-size: 1.1rem;
         }
 
         .player-card .h4 {
-            font-size: 1rem;
+            font-size: 0.98rem;
+        }
+    }
+
+    @media (max-width: 400px) {
+        .container-fluid {
+            padding: 10px 8px 20px !important;
+        }
+
+        h2 {
+            font-size: 1rem !important;
+        }
+
+        .col-xl-10 > .d-flex p.text-muted {
+            font-size: 0.68rem !important;
+        }
+
+        .badge.bg-primary {
+            padding: 4px 8px !important;
+            font-size: 0.62rem !important;
+        }
+
+        th[style*="width: 80px"],
+        .table thead th:first-child {
+            width: 34px !important;
+        }
+
+        .table thead th:nth-child(3) {
+            width: 46px;
+        }
+
+        .table thead th:nth-child(4) {
+            width: 36px;
+        }
+
+        .table thead th:nth-child(5) {
+            width: 38px;
+        }
+
+        .table thead th:last-child {
+            width: 54px;
+        }
+
+        .table thead th {
+            font-size: 0.54rem !important;
+            padding: 7px 1px !important;
+        }
+
+        .table tbody td {
+            padding: 7px 1px !important;
+        }
+
+        .rounded-circle.me-3 {
+            width: 24px !important;
+            height: 24px !important;
+            margin-right: 5px !important;
+        }
+
+        .fw-bold.text-dark {
+            font-size: 0.69rem !important;
+        }
+
+        .text-muted.small {
+            font-size: 0.58rem !important;
+        }
+
+        .fw-bold.text-primary.fs-5 {
+            font-size: 0.78rem !important;
+        }
+
+        .badge.bg-success.rounded-pill {
+            font-size: 0.6rem !important;
+            padding: 2px 5px !important;
         }
     }
 </style>
