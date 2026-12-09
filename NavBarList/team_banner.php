@@ -651,157 +651,18 @@ function buildBannerHtml(array $team, array $players, string $bgUrl, string $clo
     <meta charset="UTF-8">
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;700;800&family=Teko:wght@600;700&display=swap">
     <style>
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-        body {
-            width: 1080px;
-            height: 1920px;
-            overflow: hidden;
-            font-family: 'Outfit', sans-serif;
-            background: #040b1d;
-        }
-        .banner {
-            width: 1080px;
-            height: 1920px;
-            position: relative;
-            overflow: hidden;
-            background:
-                radial-gradient(circle at 50% 18%, rgba(29, 78, 216, 0.45), transparent 56%),
-                linear-gradient(180deg, #061230 0%, #091d4a 45%, #040b1c 100%);
-        }
-        .banner-bg {
-            position: absolute;
-            inset: 0;
-            background: url('{$safeBgUrl}') center/cover no-repeat;
-            opacity: 0.56;
-            transform: scale(1.03);
-        }
-        .atmosphere-overlay {
-            position: absolute;
-            inset: 0;
-            background:
-                linear-gradient(180deg, rgba(4, 11, 29, 0.74) 0%, rgba(9, 25, 64, 0.48) 26%, rgba(8, 22, 58, 0.54) 64%, rgba(4, 10, 26, 0.90) 100%),
-                radial-gradient(ellipse 90% 42% at 50% 10%, rgba(250, 204, 21, 0.14), transparent 70%),
-                radial-gradient(ellipse 100% 34% at 50% 94%, rgba(29, 78, 216, 0.34), transparent 72%);
-        }
-        /* Realistic stadium floodlight cones & lens cores (no clipped box edges) */
-        .floodlight-rig {
-            position: absolute;
-            inset: 0;
-            pointer-events: none;
-            z-index: 1;
-            overflow: hidden;
-        }
-        .floodlight-beam {
-            position: absolute;
-            top: -180px;
-            width: 560px;
-            height: 1180px;
-            transform-origin: 50% 0%;
-            filter: blur(18px);
-        }
-        .floodlight-beam-left {
-            left: -140px;
-            transform: rotate(-28deg);
-            background: radial-gradient(
-                ellipse 52% 88% at 50% 10%,
-                rgba(255, 252, 232, 0.34) 0%,
-                rgba(250, 204, 21, 0.14) 26%,
-                rgba(59, 130, 246, 0.08) 54%,
-                transparent 78%
-            );
-        }
-        .floodlight-beam-right {
-            right: -140px;
-            transform: rotate(28deg);
-            background: radial-gradient(
-                ellipse 52% 88% at 50% 10%,
-                rgba(255, 252, 232, 0.32) 0%,
-                rgba(250, 204, 21, 0.13) 26%,
-                rgba(59, 130, 246, 0.08) 54%,
-                transparent 78%
-            );
-        }
-        .floodlight-core {
-            position: absolute;
-            top: -90px;
-            width: 440px;
-            height: 360px;
-            border-radius: 50%;
-            filter: blur(14px);
-        }
-        .floodlight-core-left {
-            left: -90px;
-            background: radial-gradient(circle, rgba(255, 253, 240, 0.72) 0%, rgba(250, 204, 21, 0.24) 36%, transparent 72%);
-        }
-        .floodlight-core-right {
-            right: -90px;
-            background: radial-gradient(circle, rgba(255, 253, 240, 0.68) 0%, rgba(250, 204, 21, 0.22) 36%, transparent 72%);
-        }
-        .floodlight-halo-top {
-            position: absolute;
-            top: -120px;
-            left: 50%;
-            width: 980px;
-            height: 460px;
-            transform: translateX(-50%);
-            background: radial-gradient(ellipse 68% 60% at 50% 24%, rgba(250, 204, 21, 0.16) 0%, rgba(59, 130, 246, 0.12) 48%, transparent 78%);
-        }
-        /* Subtle stadium smoke / mist layers */
-        .smoke-layer {
-            position: absolute;
-            inset: 0;
-            pointer-events: none;
-            z-index: 1;
-            background:
-                radial-gradient(ellipse 65% 18% at 22% 24%, rgba(219, 234, 254, 0.10), transparent 72%),
-                radial-gradient(ellipse 65% 18% at 78% 26%, rgba(254, 240, 138, 0.08), transparent 72%),
-                radial-gradient(ellipse 92% 22% at 50% 60%, rgba(59, 130, 246, 0.12), transparent 74%),
-                radial-gradient(ellipse 110% 22% at 50% 90%, rgba(250, 204, 21, 0.11), transparent 75%);
-        }
-        .sparks {
-            position: absolute;
-            inset: 0;
-            pointer-events: none;
-            z-index: 2;
-        }
-        .s {
-            position: absolute;
-            border-radius: 50%;
-            background: radial-gradient(circle, #fffbeb 0%, #facc15 55%, transparent 100%);
-        }
-        .sb {
-            position: absolute;
-            border-radius: 50%;
-            background: radial-gradient(circle, rgba(253, 224, 71, 0.34) 0%, rgba(245, 158, 11, 0.12) 60%, transparent 100%);
-        }
-        .s1 { left: 84px; top: 110px; width: 10px; height: 10px; }
-        .s2 { left: 162px; top: 184px; width: 7px; height: 7px; }
-        .s3 { left: 940px; top: 94px; width: 11px; height: 11px; }
-        .s4 { left: 864px; top: 196px; width: 6px; height: 6px; }
-        .s5 { left: 48px; top: 340px; width: 9px; height: 9px; }
-        .s6 { left: 1024px; top: 480px; width: 8px; height: 8px; }
-        .s7 { left: 36px; top: 760px; width: 7px; height: 7px; }
-        .s8 { left: 1038px; top: 890px; width: 10px; height: 10px; }
-        .s9 { left: 46px; top: 1190px; width: 9px; height: 9px; }
-        .s10 { left: 1028px; top: 1340px; width: 8px; height: 8px; }
-        .s11 { left: 84px; top: 1560px; width: 10px; height: 10px; }
-        .s12 { left: 982px; top: 1610px; width: 11px; height: 11px; }
-        .s13 { left: 140px; top: 1820px; width: 8px; height: 8px; }
-        .s14 { left: 932px; top: 1832px; width: 9px; height: 9px; }
-        .sb1 { left: 96px; top: 126px; width: 28px; height: 28px; }
-        .sb2 { left: 946px; top: 120px; width: 32px; height: 32px; }
-        .sb3 { left: 54px; top: 1622px; width: 36px; height: 36px; }
-        .sb4 { left: 990px; top: 1642px; width: 32px; height: 32px; }
-        /* Outer broadcast metallic frame */
-        .broadcast-frame {
-            position: absolute;
-            inset: 16px;
-            border-radius: 26px;
-            border: 1.5px solid rgba(251, 191, 36, 0.34);
-            box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
-            pointer-events: none;
-            z-index: 2;
-        }
+        *{margin:0;padding:0;box-sizing:border-box}
+        body{width:1080px;height:1920px;overflow:hidden;font-family:'Outfit',sans-serif;background:#040b1d}
+        .banner{width:1080px;height:1920px;position:relative;overflow:hidden;background:linear-gradient(#061230,#091d4a 45%,#040b1c)}
+        .banner-bg{position:absolute;inset:0;background:url('{$safeBgUrl}') center/cover no-repeat;opacity:.56;transform:scale(1.03)}
+        .atmosphere-overlay{position:absolute;inset:0;background:linear-gradient(180deg,rgba(4,11,29,.74),rgba(9,25,64,.48) 26%,rgba(8,22,58,.54) 64%,rgba(4,10,26,.9)),radial-gradient(ellipse 90% 42% at 50% 10%,rgba(250,204,21,.14),transparent 70%)}
+        .stadium-lights{position:absolute;inset:0;pointer-events:none;z-index:1;overflow:hidden}
+        .light-beam{position:absolute;top:-180px;width:560px;height:1180px;transform-origin:50% 0%;filter:blur(18px)}
+        .light-beam-l{left:-140px;transform:rotate(-28deg);background:radial-gradient(ellipse 52% 88% at 50% 10%,rgba(255,252,232,.34),rgba(250,204,21,.14) 26%,rgba(59,130,246,.08) 54%,transparent 78%)}
+        .light-beam-r{right:-140px;transform:rotate(28deg);background:radial-gradient(ellipse 52% 88% at 50% 10%,rgba(255,252,232,.32),rgba(250,204,21,.13) 26%,rgba(59,130,246,.08) 54%,transparent 78%)}
+        .light-halo{position:absolute;inset:0;background:radial-gradient(circle at 6% 3%,rgba(255,253,240,.58),rgba(250,204,21,.16) 14%,transparent 32%),radial-gradient(circle at 94% 3%,rgba(255,253,240,.54),rgba(250,204,21,.15) 14%,transparent 32%),radial-gradient(ellipse 75% 24% at 50% 14%,rgba(250,204,21,.14),transparent 74%),radial-gradient(ellipse 95% 22% at 50% 90%,rgba(59,130,246,.16),transparent 75%)}
+        .gold-dust{position:absolute;left:0;top:0;width:6px;height:6px;border-radius:50%;background:transparent;pointer-events:none;z-index:2;box-shadow:88px 112px 2px 1px #fde047,164px 186px 1px 0 #fef08a,942px 96px 2px 1.5px #facc15,866px 198px 1px 0 #fef08a,52px 340px 2px 1px #facc15,1028px 480px 1.5px .5px #fde047,38px 760px 1.5px 0 #fef08a,1042px 890px 2px 1px #facc15,48px 1190px 2px 1px #fde047,1032px 1340px 1.5px .5px #facc15,86px 1560px 2px 1px #fde047,984px 1610px 2px 1.5px #facc15,142px 1824px 1.5px .5px #fef08a,936px 1836px 2px 1px #fde047,110px 140px 14px 4px rgba(253,224,71,.22),962px 136px 16px 4px rgba(250,204,21,.22),72px 1640px 18px 5px rgba(245,158,11,.2),1008px 1660px 16px 4px rgba(250,204,21,.2)}
+        .broadcast-frame{position:absolute;inset:16px;border-radius:26px;border:1.5px solid rgba(251,191,36,.34);pointer-events:none;z-index:2}
         .content {
             position: relative;
             z-index: 3;
@@ -1290,34 +1151,12 @@ function buildBannerHtml(array $team, array $players, string $bgUrl, string $clo
     <div class="banner">
         <div class="banner-bg"></div>
         <div class="atmosphere-overlay"></div>
-        <div class="floodlight-rig">
-            <div class="floodlight-beam floodlight-beam-left"></div>
-            <div class="floodlight-beam floodlight-beam-right"></div>
-            <div class="floodlight-core floodlight-core-left"></div>
-            <div class="floodlight-core floodlight-core-right"></div>
-            <div class="floodlight-halo-top"></div>
+        <div class="stadium-lights">
+            <div class="light-beam light-beam-l"></div>
+            <div class="light-beam light-beam-r"></div>
+            <div class="light-halo"></div>
         </div>
-        <div class="smoke-layer"></div>
-        <div class="sparks">
-            <span class="sb sb1"></span>
-            <span class="sb sb2"></span>
-            <span class="sb sb3"></span>
-            <span class="sb sb4"></span>
-            <span class="s s1"></span>
-            <span class="s s2"></span>
-            <span class="s s3"></span>
-            <span class="s s4"></span>
-            <span class="s s5"></span>
-            <span class="s s6"></span>
-            <span class="s s7"></span>
-            <span class="s s8"></span>
-            <span class="s s9"></span>
-            <span class="s s10"></span>
-            <span class="s s11"></span>
-            <span class="s s12"></span>
-            <span class="s s13"></span>
-            <span class="s s14"></span>
-        </div>
+        <div class="gold-dust"></div>
         <div class="broadcast-frame"></div>
         <div class="content">
             <div class="team-header">
