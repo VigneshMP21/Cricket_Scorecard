@@ -1,18 +1,20 @@
 <?php
 require_once '../includes/db.php';
+require_once '../includes/env_loader.php';
 
 use Cloudinary\Api\Upload\UploadApi;
 use Cloudinary\Configuration\Configuration;
 
-if (file_exists(__DIR__ . '/../vendor/autoload.php')) {
-    require_once __DIR__ . '/../vendor/autoload.php';
-    if (class_exists('Dotenv\Dotenv') && file_exists(__DIR__ . '/../.env')) {
-        $dotenv = Dotenv\Dotenv::createImmutable(__DIR__ . '/../');
-        try {
-            $dotenv->load();
-        } catch (Exception $e) {
-        }
+loadProjectEnv(__DIR__ . '/..');
+
+function getBannerEnv(string $key, string $default = ''): string
+{
+    $value = $_ENV[$key] ?? $_SERVER[$key] ?? getenv($key);
+    if ($value === false || $value === null || $value === '') {
+        return $default;
     }
+
+    return (string) $value;
 }
 
 if (!isset($_GET['team_id']) || !is_numeric($_GET['team_id'])) {
@@ -21,7 +23,7 @@ if (!isset($_GET['team_id']) || !is_numeric($_GET['team_id'])) {
 }
 
 $team_id = (int) $_GET['team_id'];
-$cloudName = $_ENV['CLOUDINARY_CLOUD_NAME'] ?? 'dffnuolqw';
+$cloudName = getBannerEnv('CLOUDINARY_CLOUD_NAME', 'dffnuolqw');
 
 $templates = [
     1 => ['name' => 'Template 1', 'bg' => 'https://res.cloudinary.com/dffnuolqw/image/upload/v1796810192/1_vttrdh.png'],
@@ -44,9 +46,9 @@ const CUSTOM_BANNER_LIFETIME_SECONDS = 300;
 if (class_exists('Cloudinary\Configuration\Configuration')) {
     Configuration::instance([
         'cloud' => [
-            'cloud_name' => $_ENV['CLOUDINARY_CLOUD_NAME'] ?? '',
-            'api_key' => $_ENV['CLOUDINARY_API_KEY'] ?? '',
-            'api_secret' => $_ENV['CLOUDINARY_API_SECRET'] ?? '',
+            'cloud_name' => getBannerEnv('CLOUDINARY_CLOUD_NAME'),
+            'api_key' => getBannerEnv('CLOUDINARY_API_KEY'),
+            'api_secret' => getBannerEnv('CLOUDINARY_API_SECRET'),
         ],
         'url' => [
             'secure' => true,
@@ -54,12 +56,16 @@ if (class_exists('Cloudinary\Configuration\Configuration')) {
     ]);
 }
 
+function hasCloudinaryCredentials(): bool
+{
+    return getBannerEnv('CLOUDINARY_CLOUD_NAME') !== ''
+        && getBannerEnv('CLOUDINARY_API_KEY') !== ''
+        && getBannerEnv('CLOUDINARY_API_SECRET') !== '';
+}
+
 function isCloudinaryReady(): bool
 {
-    return class_exists('Cloudinary\Api\Upload\UploadApi')
-        && !empty($_ENV['CLOUDINARY_CLOUD_NAME'])
-        && !empty($_ENV['CLOUDINARY_API_KEY'])
-        && !empty($_ENV['CLOUDINARY_API_SECRET']);
+    return class_exists('Cloudinary\Api\Upload\UploadApi') && hasCloudinaryCredentials();
 }
 
 function ensureDirectory(string $directory): bool
@@ -290,7 +296,7 @@ function uploadImageToCloudinary(string $filePath, string $folder): ?array
 
     try {
         $uploadOptions = ['folder' => $folder];
-        $uploadPreset = $_ENV['CLOUDINARY_UPLOAD_PRESET'] ?? '';
+        $uploadPreset = getBannerEnv('CLOUDINARY_UPLOAD_PRESET');
         if ($uploadPreset !== '') {
             $uploadOptions['upload_preset'] = $uploadPreset;
         }
@@ -304,37 +310,105 @@ function uploadImageToCloudinary(string $filePath, string $folder): ?array
                 'public_id' => $result['public_id'],
             ];
         }
-    } catch (Exception $e) {
+    } catch (\Throwable $e) {
         error_log('Custom banner Cloudinary upload error: ' . $e->getMessage());
     }
 
     return null;
 }
 
-function destroyCloudinaryImage(?string $publicId): array
+function destroyCloudinaryImageViaCurl(string $publicId): array
 {
-    if (empty($publicId)) {
+    $cloudName = getBannerEnv('CLOUDINARY_CLOUD_NAME');
+    $apiKey = getBannerEnv('CLOUDINARY_API_KEY');
+    $apiSecret = getBannerEnv('CLOUDINARY_API_SECRET');
+
+    if ($cloudName === '' || $apiKey === '' || $apiSecret === '') {
+        return ['success' => false, 'error' => 'Cloudinary credentials are not configured for cleanup.'];
+    }
+
+    if (!function_exists('curl_init')) {
+        return ['success' => false, 'error' => 'cURL extension is not available for Cloudinary cleanup.'];
+    }
+
+    $timestamp = time();
+    $signaturePayload = 'invalidate=true&public_id=' . $publicId . '&timestamp=' . $timestamp . $apiSecret;
+    $signature = sha1($signaturePayload);
+
+    $ch = curl_init('https://api.cloudinary.com/v1_1/' . rawurlencode($cloudName) . '/image/destroy');
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_POST => true,
+        CURLOPT_POSTFIELDS => http_build_query([
+            'public_id' => $publicId,
+            'timestamp' => $timestamp,
+            'invalidate' => 'true',
+            'api_key' => $apiKey,
+            'signature' => $signature,
+        ]),
+        CURLOPT_SSL_VERIFYPEER => false,
+        CURLOPT_TIMEOUT => 30,
+    ]);
+
+    $response = curl_exec($ch);
+    $curlErr = curl_error($ch);
+    $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+
+    if ($curlErr) {
+        return ['success' => false, 'error' => 'Cloudinary cURL cleanup error: ' . $curlErr];
+    }
+
+    $decoded = json_decode((string) $response, true);
+    $result = is_array($decoded) ? ($decoded['result'] ?? '') : '';
+    if ($httpCode >= 200 && $httpCode < 300 && in_array($result, ['ok', 'not found'], true)) {
         return ['success' => true];
     }
 
-    if (!isCloudinaryReady()) {
+    $apiMessage = is_array($decoded) ? ($decoded['error']['message'] ?? json_encode($decoded)) : substr((string) $response, 0, 200);
+    return ['success' => false, 'error' => 'Cloudinary HTTP ' . $httpCode . ' returned: ' . ($apiMessage ?: 'unknown response')];
+}
+
+function destroyCloudinaryImage(?string $publicId): array
+{
+    $publicId = trim((string) $publicId);
+    if ($publicId === '') {
+        return ['success' => true];
+    }
+
+    if (!hasCloudinaryCredentials()) {
         return ['success' => false, 'error' => 'Cloudinary is not configured for cleanup.'];
     }
 
-    try {
-        $uploadApi = new UploadApi();
-        $response = $uploadApi->destroy($publicId);
-        $result = $response['result'] ?? '';
+    $sdkError = '';
+    if (isCloudinaryReady()) {
+        try {
+            $uploadApi = new UploadApi();
+            $response = $uploadApi->destroy($publicId, [
+                'resource_type' => 'image',
+                'invalidate' => true,
+            ]);
+            $result = $response['result'] ?? '';
 
-        if (in_array($result, ['ok', 'not found'], true)) {
-            return ['success' => true];
+            if (in_array($result, ['ok', 'not found'], true)) {
+                return ['success' => true];
+            }
+
+            $sdkError = 'Cloudinary SDK returned: ' . ($result ?: json_encode($response));
+        } catch (\Throwable $e) {
+            $sdkError = $e->getMessage();
+            error_log('Custom banner Cloudinary SDK cleanup error: ' . $sdkError);
         }
-
-        return ['success' => false, 'error' => 'Cloudinary returned: ' . ($result ?: 'unknown response')];
-    } catch (Exception $e) {
-        error_log('Custom banner Cloudinary cleanup error: ' . $e->getMessage());
-        return ['success' => false, 'error' => $e->getMessage()];
     }
+
+    $curlFallback = destroyCloudinaryImageViaCurl($publicId);
+    if ($curlFallback['success']) {
+        return ['success' => true];
+    }
+
+    $combinedError = trim($sdkError . ' | ' . ($curlFallback['error'] ?? ''), ' |');
+    error_log('Custom banner Cloudinary cleanup failed for ' . $publicId . ': ' . $combinedError);
+    return ['success' => false, 'error' => $combinedError ?: 'Cloudinary cleanup failed.'];
 }
 
 function validateCustomBannerUpload(array $file): array
@@ -3107,27 +3181,30 @@ $teamLogoDisplay = !empty($team['team_logo_public_id'])
             return new URL(`team_banner.php?team_id=${TEAM_ID}&action=download_custom&custom_token=${token}`, window.location.href).href;
         }
 
-        function scheduleCustomBannerCleanupAfterDownload(token, delayMs = 15000) {
+        async function cleanupCustomBannerByToken(token) {
             if (!token) {
-                return;
+                return { success: true };
             }
 
-            window.setTimeout(() => {
-                const payload = new URLSearchParams();
-                payload.append('action', 'cleanup_custom');
-                payload.append('custom_token', token);
+            const payload = new URLSearchParams();
+            payload.append('action', 'cleanup_custom');
+            payload.append('custom_token', token);
 
-                fetch(`team_banner.php?team_id=${TEAM_ID}`, {
-                    method: 'POST',
-                    body: payload,
-                    keepalive: true,
-                    headers: {
-                        'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8'
-                    }
-                }).catch((cleanupError) => {
-                    console.error('Downloaded custom banner cleanup failed:', cleanupError);
-                });
-            }, delayMs);
+            const response = await fetch(`team_banner.php?team_id=${TEAM_ID}`, {
+                method: 'POST',
+                body: payload,
+                keepalive: true,
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8'
+                }
+            });
+            const data = await response.json();
+
+            if (!response.ok || !data.success) {
+                throw new Error(data.error || 'Temporary custom banner cleanup failed.');
+            }
+
+            return data;
         }
 
         async function triggerCustomBannerHttpDownload() {
@@ -3142,12 +3219,11 @@ $teamLogoDisplay = !empty($team['team_logo_public_id'])
             );
 
             if (!downloaded) {
-                return false;
+                return '';
             }
 
             markDownloadStarted();
-            scheduleCustomBannerCleanupAfterDownload(downloadedToken);
-            return true;
+            return downloadedToken;
         }
 
         function forgetDownloadedCustomBanner() {
@@ -3172,8 +3248,8 @@ $teamLogoDisplay = !empty($team['team_logo_public_id'])
 
             try {
                 setCustomUploadLoading(true, 'Preparing custom banner download...');
-                const downloaded = await triggerCustomBannerHttpDownload();
-                if (!downloaded) {
+                const downloadedToken = await triggerCustomBannerHttpDownload();
+                if (!downloadedToken) {
                     setDownloadButtonLoading(activeDownloadButton, false);
                     activeDownloadButton = null;
                     return;
@@ -3182,7 +3258,14 @@ $teamLogoDisplay = !empty($team['team_logo_public_id'])
                 forgetDownloadedCustomBanner();
                 previewModal.hide();
                 resetModalDownloadState();
-                showAlert('success', '<strong>Custom banner download started.</strong> Temporary files will be deleted shortly.');
+
+                try {
+                    await cleanupCustomBannerByToken(downloadedToken);
+                    showAlert('success', '<strong>Custom banner downloaded.</strong> Temporary files have been removed from the server and Cloudinary.');
+                } catch (cleanupError) {
+                    console.error('Downloaded custom banner cleanup failed:', cleanupError);
+                    showAlert('warning', `<strong>Downloaded, with Cleanup Warning:</strong> ${cleanupError.message}`);
+                }
             } catch (error) {
                 setDownloadButtonLoading(activeDownloadButton, false);
                 activeDownloadButton = null;
@@ -3719,6 +3802,17 @@ $teamLogoDisplay = !empty($team['team_logo_public_id'])
                     showAlert('warning', `<strong>Cleanup Warning:</strong> ${cleanupError.message}`);
                 });
             }
+        });
+
+        window.addEventListener('pagehide', function () {
+            if (!customBannerState.token || typeof navigator.sendBeacon !== 'function') {
+                return;
+            }
+
+            const payload = new URLSearchParams();
+            payload.append('action', 'cleanup_custom');
+            payload.append('custom_token', customBannerState.token);
+            navigator.sendBeacon(`team_banner.php?team_id=${TEAM_ID}`, payload);
         });
 
         renderCustomBannerCard();
