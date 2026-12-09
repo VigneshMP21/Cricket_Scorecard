@@ -456,26 +456,81 @@ function normalizeSelectedPlayers(array $submittedOrder, array $players, array $
     return ['success' => true, 'players' => $selectedPlayers];
 }
 
+function sanitizeBannerAccentColor(?string $color, string $fallback = '#facc15'): string
+{
+    $candidate = trim((string) $color);
+    if ($candidate === '' || !preg_match('/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/', $candidate)) {
+        return $fallback;
+    }
+
+    if (strlen($candidate) === 4) {
+        $candidate = '#'
+            . $candidate[1] . $candidate[1]
+            . $candidate[2] . $candidate[2]
+            . $candidate[3] . $candidate[3];
+    }
+
+    $r = hexdec(substr($candidate, 1, 2));
+    $g = hexdec(substr($candidate, 3, 2));
+    $b = hexdec(substr($candidate, 5, 2));
+    $luminance = (0.299 * $r + 0.587 * $g + 0.114 * $b) / 255;
+
+    // Lift near-black team colors so accents stay visible on deep royal-navy broadcast backgrounds.
+    if ($luminance < 0.22) {
+        return $fallback;
+    }
+
+    return strtolower($candidate);
+}
+
 function buildPlayerCardHtml(array $player, array $team): string
 {
-    $playerName = htmlspecialchars($player['name']);
-    $playerAlt = htmlspecialchars($player['name'], ENT_QUOTES);
-    if ((int) $player['id'] === (int) ($team['captain_id'] ?? 0)) {
-        $playerName .= ' (C)';
-    } elseif ((int) $player['id'] === (int) ($team['vice_captain_id'] ?? 0)) {
-        $playerName .= ' (VC)';
+    $rawName = trim((string) ($player['name'] ?? ''));
+    $playerName = htmlspecialchars($rawName);
+    $playerAlt = htmlspecialchars($rawName, ENT_QUOTES);
+    $isCaptain = (int) ($player['id'] ?? 0) === (int) ($team['captain_id'] ?? 0);
+    $isViceCaptain = !$isCaptain && (int) ($player['id'] ?? 0) === (int) ($team['vice_captain_id'] ?? 0);
+
+    $cardClass = 'player-card';
+    $leaderBadgeHtml = '';
+    if ($isCaptain) {
+        $cardClass .= ' is-captain';
+        $leaderBadgeHtml = "
+            <div class='leader-badge leader-badge-captain'>
+                <span class='leader-badge-code'>C</span>
+                <span class='leader-badge-label'>CAPTAIN</span>
+            </div>";
+    } elseif ($isViceCaptain) {
+        $cardClass .= ' is-vc';
+        $leaderBadgeHtml = "
+            <div class='leader-badge leader-badge-vc'>
+                <span class='leader-badge-code'>VC</span>
+                <span class='leader-badge-label'>VICE CAPT</span>
+            </div>";
+    }
+
+    $nameClass = 'player-name-box';
+    $nameLength = function_exists('mb_strlen') ? mb_strlen($rawName, 'UTF-8') : strlen($rawName);
+    if ($nameLength >= 20) {
+        $nameClass .= ' is-long-name';
     }
 
     $playerRole = htmlspecialchars($player['playing_role'] ?? 'Player');
     $playerImage = htmlspecialchars($player['image_url'], ENT_QUOTES);
 
     return "
-        <div class='player-card'>
-            <div class='player-img-wrap'>
-                <img src='{$playerImage}' class='player-img' alt='{$playerAlt}'>
+        <div class='{$cardClass}'>
+            <div class='player-card-inner'>
+                <div class='player-img-wrap'>
+                    {$leaderBadgeHtml}
+                    <img src='{$playerImage}' class='player-img' alt='{$playerAlt}'>
+                    <div class='player-img-vignette'></div>
+                </div>
+                <div class='player-meta'>
+                    <div class='{$nameClass}'>{$playerName}</div>
+                    <div class='player-role-box'>{$playerRole}</div>
+                </div>
             </div>
-            <div class='player-name-box'>{$playerName}</div>
-            <div class='player-role-box'>{$playerRole}</div>
         </div>
     ";
 }
@@ -483,15 +538,24 @@ function buildPlayerCardHtml(array $player, array $team): string
 function buildSubstituteCardHtml(array $substitutePlayers): string
 {
     $substituteItems = '';
-    foreach ($substitutePlayers as $player) {
-        $substituteItems .= "<div class='substitute-item'>" . htmlspecialchars($player['name']) . "</div>";
+    foreach ($substitutePlayers as $index => $player) {
+        $slot = $index + 1;
+        $substituteItems .= "
+            <div class='substitute-item'>
+                <span class='substitute-slot'>0{$slot}</span>
+                <span class='substitute-name'>" . htmlspecialchars($player['name']) . "</span>
+            </div>";
     }
 
     return "
         <div class='player-card substitute-card'>
-            <div class='substitute-card-body'>
-                <div class='substitute-card-title'>Substitute Players</div>
-                <div class='substitute-card-list'>{$substituteItems}</div>
+            <div class='player-card-inner substitute-card-inner'>
+                <div class='substitute-card-body'>
+                    <div class='substitute-card-eyebrow'>BENCH STRENGTH</div>
+                    <div class='substitute-card-title'>SUBSTITUTE PLAYERS</div>
+                    <div class='substitute-divider'></div>
+                    <div class='substitute-card-list'>{$substituteItems}</div>
+                </div>
             </div>
         </div>
     ";
@@ -516,21 +580,41 @@ function buildBannerHtml(array $team, array $players, string $bgUrl, string $clo
         $tournamentLogoUrl = $baseAppUrl . '/assets/images/logo.jpg';
     }
 
-    $teamName = htmlspecialchars($team['team_name']);
-    $teamCode = htmlspecialchars($team['team_code'] ?? '');
-    $teamColor = !empty($team['team_color']) ? $team['team_color'] : '#ffffff';
+    $rawTeamName = trim((string) ($team['team_name'] ?? 'TEAM SQUAD'));
+    $teamNameLength = function_exists('mb_strlen') ? mb_strlen($rawTeamName, 'UTF-8') : strlen($rawTeamName);
+    $teamNameClass = 'team-name';
+    if ($teamNameLength >= 24) {
+        $teamNameClass .= ' is-extra-long';
+    } elseif ($teamNameLength >= 17) {
+        $teamNameClass .= ' is-long';
+    }
+
+    $teamName = htmlspecialchars($rawTeamName);
+    $teamCode = htmlspecialchars(trim((string) ($team['team_code'] ?? '')));
+    $teamAccent = sanitizeBannerAccentColor($team['team_color'] ?? null, '#facc15');
+    $safeBgUrl = htmlspecialchars($bgUrl, ENT_QUOTES);
+
     $logoHtml = $teamLogoUrl
-        ? "<img src='" . htmlspecialchars($teamLogoUrl, ENT_QUOTES) . "' class='team-logo' alt='Team logo'>"
-        : "<div class='team-logo-placeholder'>TEAM</div>";
+        ? "<div class='team-logo-ring'><div class='team-logo-core'><img src='" . htmlspecialchars($teamLogoUrl, ENT_QUOTES) . "' class='team-logo' alt='Team logo'></div></div>"
+        : "<div class='team-logo-ring'><div class='team-logo-core team-logo-placeholder'>" . ($teamCode ?: 'TEAM') . "</div></div>";
+
+    $teamCodeHtml = $teamCode !== ''
+        ? "<span class='team-code-pill'>{$teamCode}</span>"
+        : '';
+
     $tournamentBadgeHtml = "
-        <div class='tournament-badge'>
-            <div class='tournament-logo-shell'>
-                <img src='" . htmlspecialchars($tournamentLogoUrl, ENT_QUOTES) . "' class='tournament-logo' alt='Tournament logo'>
+        <div class='tournament-footer'>
+            <div class='footer-wing footer-wing-left'></div>
+            <div class='tournament-badge'>
+                <div class='tournament-logo-shell'>
+                    <img src='" . htmlspecialchars($tournamentLogoUrl, ENT_QUOTES) . "' class='tournament-logo' alt='Tournament logo'>
+                </div>
+                <div class='tournament-copy'>
+                    <div class='tournament-label'>OFFICIAL TOURNAMENT</div>
+                    <div class='tournament-name'>{$tournamentName}</div>
+                </div>
             </div>
-            <div class='tournament-copy'>
-                <div class='tournament-label'>Tournament</div>
-                <div class='tournament-name'>{$tournamentName}</div>
-            </div>
+            <div class='footer-wing footer-wing-right'></div>
         </div>
     ";
 
@@ -566,234 +650,596 @@ function buildBannerHtml(array $team, array $players, string $bgUrl, string $clo
 <head>
     <meta charset="UTF-8">
     <style>
-        @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800&display=swap');
+        @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700;800;900&family=Teko:wght@600;700&display=swap');
+        :root {
+            --gold-light: #fef08a;
+            --gold-primary: #facc15;
+            --gold-rich: #f59e0b;
+            --gold-deep: #b45309;
+            --royal-deep: #040b1d;
+            --royal-mid: #0b2256;
+            --royal-bright: #1d4ed8;
+            --team-accent: {$teamAccent};
+        }
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body {
             width: 1080px;
             height: 1920px;
             overflow: hidden;
             font-family: 'Outfit', sans-serif;
-            background: #0f172a;
+            background: #040b1d;
         }
         .banner {
             width: 1080px;
             height: 1920px;
             position: relative;
             overflow: hidden;
-            background: url('{$bgUrl}') center/cover no-repeat;
+            background:
+                radial-gradient(circle at 50% 18%, rgba(29, 78, 216, 0.45), transparent 56%),
+                linear-gradient(180deg, #061230 0%, #091d4a 45%, #040b1c 100%);
         }
-        .banner::before {
-            content: '';
+        .banner-bg {
+            position: absolute;
+            inset: 0;
+            background: url('{$safeBgUrl}') center/cover no-repeat;
+            opacity: 0.56;
+            transform: scale(1.03);
+        }
+        .atmosphere-overlay {
             position: absolute;
             inset: 0;
             background:
-                linear-gradient(180deg, rgba(7, 10, 25, 0.30) 0%, rgba(7, 10, 25, 0.52) 35%, rgba(7, 10, 25, 0.76) 100%),
-                radial-gradient(circle at top left, rgba(255, 255, 255, 0.22), transparent 36%);
+                linear-gradient(180deg, rgba(4, 11, 29, 0.74) 0%, rgba(9, 25, 64, 0.48) 26%, rgba(8, 22, 58, 0.54) 64%, rgba(4, 10, 26, 0.90) 100%),
+                radial-gradient(ellipse 90% 42% at 50% 10%, rgba(250, 204, 21, 0.14), transparent 70%),
+                radial-gradient(ellipse 100% 34% at 50% 94%, rgba(29, 78, 216, 0.34), transparent 72%);
+        }
+        /* Realistic stadium floodlight cones & lens cores (no clipped box edges) */
+        .floodlight-rig {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            z-index: 1;
+            overflow: hidden;
+        }
+        .floodlight-beam {
+            position: absolute;
+            top: -180px;
+            width: 560px;
+            height: 1180px;
+            transform-origin: 50% 0%;
+            filter: blur(18px);
+        }
+        .floodlight-beam-left {
+            left: -140px;
+            transform: rotate(-28deg);
+            background: radial-gradient(
+                ellipse 52% 88% at 50% 10%,
+                rgba(255, 252, 232, 0.34) 0%,
+                rgba(250, 204, 21, 0.14) 26%,
+                rgba(59, 130, 246, 0.08) 54%,
+                transparent 78%
+            );
+        }
+        .floodlight-beam-right {
+            right: -140px;
+            transform: rotate(28deg);
+            background: radial-gradient(
+                ellipse 52% 88% at 50% 10%,
+                rgba(255, 252, 232, 0.32) 0%,
+                rgba(250, 204, 21, 0.13) 26%,
+                rgba(59, 130, 246, 0.08) 54%,
+                transparent 78%
+            );
+        }
+        .floodlight-core {
+            position: absolute;
+            top: -90px;
+            width: 440px;
+            height: 360px;
+            border-radius: 50%;
+            filter: blur(14px);
+        }
+        .floodlight-core-left {
+            left: -90px;
+            background: radial-gradient(circle, rgba(255, 253, 240, 0.72) 0%, rgba(250, 204, 21, 0.24) 36%, transparent 72%);
+        }
+        .floodlight-core-right {
+            right: -90px;
+            background: radial-gradient(circle, rgba(255, 253, 240, 0.68) 0%, rgba(250, 204, 21, 0.22) 36%, transparent 72%);
+        }
+        .floodlight-halo-top {
+            position: absolute;
+            top: -120px;
+            left: 50%;
+            width: 980px;
+            height: 460px;
+            transform: translateX(-50%);
+            background: radial-gradient(ellipse 68% 60% at 50% 24%, rgba(250, 204, 21, 0.16) 0%, rgba(59, 130, 246, 0.12) 48%, transparent 78%);
+        }
+        /* Subtle stadium smoke / mist layers */
+        .smoke-layer {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            z-index: 1;
+            background:
+                radial-gradient(ellipse 65% 18% at 22% 24%, rgba(219, 234, 254, 0.10), transparent 72%),
+                radial-gradient(ellipse 65% 18% at 78% 26%, rgba(254, 240, 138, 0.08), transparent 72%),
+                radial-gradient(ellipse 92% 22% at 50% 60%, rgba(59, 130, 246, 0.12), transparent 74%),
+                radial-gradient(ellipse 110% 22% at 50% 90%, rgba(250, 204, 21, 0.11), transparent 75%);
+        }
+        .particles-svg {
+            position: absolute;
+            inset: 0;
+            width: 1080px;
+            height: 1920px;
+            pointer-events: none;
+            z-index: 2;
+        }
+        /* Outer broadcast metallic frame */
+        .broadcast-frame {
+            position: absolute;
+            inset: 16px;
+            border-radius: 26px;
+            border: 1.5px solid rgba(251, 191, 36, 0.34);
+            box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+            pointer-events: none;
+            z-index: 2;
         }
         .content {
             position: relative;
-            z-index: 1;
+            z-index: 3;
             width: 100%;
             height: 100%;
-            padding: 68px 30px 32px;
+            padding: 38px 42px 26px;
             display: flex;
             flex-direction: column;
             align-items: center;
         }
+        /* Header Section */
         .team-header {
             width: 100%;
             display: flex;
             align-items: center;
             justify-content: center;
-            gap: 34px;
-            margin-bottom: 34px;
-            padding: 0;
-            border-radius: 0;
-            background: transparent;
-            border: 0;
-            backdrop-filter: none;
+            gap: 28px;
+            padding: 6px 14px 4px;
         }
-        .team-logo,
-        .team-logo-placeholder {
-            width: 150px;
-            height: 150px;
+        .team-logo-ring {
+            width: 166px;
+            height: 166px;
+            flex: 0 0 166px;
             border-radius: 50%;
-            background: rgba(255, 255, 255, 0.96);
-            padding: 10px;
-            object-fit: contain;
-            box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
+            padding: 5px;
+            background: linear-gradient(145deg, #fef08a 0%, #f59e0b 45%, #92400e 78%, #fde047 100%);
+            box-shadow:
+                0 0 38px rgba(250, 204, 21, 0.36),
+                0 16px 36px rgba(0, 0, 0, 0.65);
+            position: relative;
         }
-        .team-logo-placeholder {
+        .team-logo-ring::after {
+            content: '';
+            position: absolute;
+            inset: -7px;
+            border-radius: 50%;
+            border: 2px solid var(--team-accent);
+            opacity: 0.48;
+        }
+        .team-logo-core {
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            background: radial-gradient(circle at 35% 30%, #ffffff 0%, #f1f5f9 75%, #dbeafe 100%);
+            padding: 11px;
             display: flex;
             align-items: center;
             justify-content: center;
-            color: #1e293b;
-            font-size: 30px;
-            font-weight: 800;
-            letter-spacing: 4px;
+            overflow: hidden;
+            box-shadow: inset 0 4px 12px rgba(15, 23, 42, 0.16);
+        }
+        .team-logo {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+        .team-logo-placeholder {
+            color: #0b2256;
+            font-family: 'Teko', 'Outfit', sans-serif;
+            font-size: 46px;
+            font-weight: 700;
+            letter-spacing: 3px;
         }
         .team-info {
             display: flex;
             flex-direction: column;
             align-items: flex-start;
-            gap: 8px;
-            max-width: 760px;
+            justify-content: center;
+            gap: 6px;
+            max-width: 740px;
+            min-width: 0;
+        }
+        .team-meta-row {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        .team-code-pill {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 3px 16px;
+            border-radius: 6px;
+            background: linear-gradient(135deg, #fef08a 0%, #facc15 55%, #d97706 100%);
+            color: #061230;
+            font-family: 'Teko', 'Outfit', sans-serif;
+            font-size: 26px;
+            line-height: 1;
+            font-weight: 700;
+            letter-spacing: 3px;
+            text-transform: uppercase;
+            box-shadow: 0 4px 14px rgba(245, 158, 11, 0.38);
+        }
+        .team-announcement-tag {
+            font-size: 16px;
+            font-weight: 800;
+            letter-spacing: 4px;
+            text-transform: uppercase;
+            color: #fde68a;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
         }
         .team-name {
-            font-size: 64px;
-            line-height: 1.04;
-            font-weight: 800;
-            color: {$teamColor};
-            text-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+            font-family: 'Teko', 'Outfit', sans-serif;
+            font-size: 68px;
+            line-height: 0.94;
+            font-weight: 700;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            color: #ffffff;
+            text-shadow:
+                0 3px 0 rgba(180, 83, 9, 0.65),
+                0 10px 28px rgba(0, 0, 0, 0.78);
             word-break: break-word;
         }
-        .team-code {
-            font-size: 28px;
-            font-weight: 700;
-            letter-spacing: 7px;
-            color: rgba(255, 255, 255, 0.86);
+        .team-name.is-long {
+            font-size: 56px;
+        }
+        .team-name.is-extra-long {
+            font-size: 48px;
+        }
+        .team-accent-bar {
+            width: 240px;
+            height: 4px;
+            border-radius: 999px;
+            background: linear-gradient(90deg, var(--team-accent) 0%, #facc15 55%, transparent 100%);
+            margin-top: 2px;
+        }
+        /* Broadcast Squad Ribbon */
+        .squad-ribbon-wrap {
+            width: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 18px;
+            margin: 16px 0 20px;
+        }
+        .ribbon-line {
+            flex: 1;
+            height: 2px;
+        }
+        .ribbon-line-left {
+            background: linear-gradient(90deg, transparent 0%, rgba(251, 191, 36, 0.85) 100%);
+        }
+        .ribbon-line-right {
+            background: linear-gradient(90deg, rgba(251, 191, 36, 0.85) 0%, transparent 100%);
         }
         .squad-title {
-            margin-bottom: 28px;
-            padding: 12px 28px;
+            padding: 9px 36px;
             border-radius: 999px;
-            background: rgba(255, 255, 255, 0.16);
-            border: 1px solid rgba(255, 255, 255, 0.2);
-            color: #ffffff;
-            font-size: 26px;
-            font-weight: 700;
-            letter-spacing: 7px;
+            background: linear-gradient(135deg, rgba(13, 35, 88, 0.96) 0%, rgba(6, 17, 46, 0.98) 100%);
+            border: 1.5px solid rgba(250, 204, 21, 0.82);
+            color: #fef08a;
+            font-size: 20px;
+            font-weight: 800;
+            letter-spacing: 6px;
             text-transform: uppercase;
+            box-shadow:
+                0 8px 22px rgba(0, 0, 0, 0.45),
+                inset 0 1px 0 rgba(255, 255, 255, 0.18);
+        }
+        /* 3-3-3-2 Player Grid */
+        .squad-grid {
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 18px;
         }
         .player-row {
             width: 100%;
             display: flex;
             justify-content: center;
             align-items: stretch;
-            gap: 16px;
-            margin-bottom: 16px;
+            gap: 28px;
         }
+        /* Metallic Gold Bordered Card */
         .player-card {
-            width: 232px;
+            width: 292px;
+            border-radius: 22px;
+            padding: 3px;
+            background: linear-gradient(155deg, #fef08a 0%, #f59e0b 32%, #92400e 65%, #fde047 100%);
+            box-shadow:
+                0 16px 32px rgba(0, 0, 0, 0.56),
+                0 0 18px rgba(29, 78, 216, 0.20);
+            display: flex;
+        }
+        .player-card.is-captain,
+        .player-card.is-vc {
+            background: linear-gradient(155deg, #fffbeb 0%, #facc15 32%, #d97706 66%, #fef08a 100%);
+            box-shadow:
+                0 18px 36px rgba(0, 0, 0, 0.64),
+                0 0 26px rgba(250, 204, 21, 0.42);
+        }
+        .player-card-inner {
+            width: 100%;
+            border-radius: 19px;
+            overflow: hidden;
+            background: #06122c;
             display: flex;
             flex-direction: column;
-            align-items: stretch;
         }
         .player-img-wrap {
-            width: 232px;
-            height: 232px;
+            width: 100%;
+            height: 248px;
+            position: relative;
             overflow: hidden;
-            border: 4px solid rgba(15, 23, 42, 0.92);
-            border-radius: 28px 28px 0 0;
-            background: linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(226, 232, 240, 0.96));
-            box-shadow: 0 20px 32px rgba(0, 0, 0, 0.18);
+            background:
+                radial-gradient(circle at 50% 26%, rgba(37, 99, 235, 0.48) 0%, rgba(11, 31, 75, 0.94) 68%, rgba(5, 14, 36, 1) 100%);
+        }
+        .player-img-wrap::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: radial-gradient(circle at 50% 18%, rgba(250, 204, 21, 0.14), transparent 55%);
+            z-index: 0;
         }
         .player-img {
+            position: relative;
+            z-index: 1;
             width: 100%;
             height: 100%;
             object-fit: cover;
-            object-position: top;
+            object-position: top center;
+            display: block;
         }
-        .player-name-box {
-            width: 232px;
-            min-height: 58px;
-            padding: 11px 10px 9px;
-            text-align: center;
-            background: rgba(255, 255, 255, 0.96);
-            border-left: 4px solid rgba(15, 23, 42, 0.92);
-            border-right: 4px solid rgba(15, 23, 42, 0.92);
-            color: #0f172a;
-            font-size: 17px;
-            font-weight: 800;
-            line-height: 1.25;
+        .player-img-vignette {
+            position: absolute;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            height: 54px;
+            z-index: 2;
+            background: linear-gradient(180deg, transparent 0%, rgba(6, 15, 36, 0.88) 100%);
+            pointer-events: none;
         }
-        .player-role-box {
-            width: 232px;
-            min-height: 40px;
-            padding: 8px 10px 10px;
-            text-align: center;
-            background: rgba(248, 250, 252, 0.96);
-            border: 4px solid rgba(15, 23, 42, 0.92);
-            border-top: 0;
-            border-radius: 0 0 28px 28px;
-            color: #334155;
-            font-size: 13px;
+        /* Captain & Vice-Captain Gold Badges */
+        .leader-badge {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            z-index: 4;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 10px 4px 6px;
+            border-radius: 999px;
+            border: 1.5px solid #fffbeb;
+            box-shadow: 0 6px 16px rgba(0, 0, 0, 0.55);
+        }
+        .leader-badge-captain {
+            background: linear-gradient(135deg, #fffbeb 0%, #fde047 45%, #eab308 100%);
+            border-color: #ffffff;
+            color: #061230;
+        }
+        .leader-badge-vc {
+            background: linear-gradient(135deg, #fef3c7 0%, #f59e0b 52%, #b45309 100%);
+            border-color: #fde68a;
+            color: #061230;
+        }
+        .leader-badge-code {
+            min-width: 26px;
+            height: 24px;
+            padding: 0 6px;
+            border-radius: 999px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-family: 'Teko', 'Outfit', sans-serif;
+            font-size: 16px;
             font-weight: 700;
-            letter-spacing: 1px;
+            line-height: 1;
+            letter-spacing: 0.5px;
+        }
+        .leader-badge-captain .leader-badge-code {
+            background: #061230;
+            color: #fde047;
+        }
+        .leader-badge-vc .leader-badge-code {
+            background: #08183e;
+            color: #fef3c7;
+        }
+        .leader-badge-label {
+            font-size: 11px;
+            font-weight: 900;
+            letter-spacing: 0.9px;
             text-transform: uppercase;
         }
-        .substitute-card {
-            justify-content: stretch;
+        /* Premium Dark Gradient Name & Role Panel */
+        .player-meta {
+            position: relative;
+            flex: 1;
+            min-height: 88px;
+            padding: 11px 12px 10px;
+            background:
+                linear-gradient(180deg, #0f2454 0%, #091738 50%, #040b1d 100%);
+            border-top: 2px solid #facc15;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+            text-align: center;
+        }
+        .player-name-box {
+            width: 100%;
+            color: #ffffff;
+            font-size: 19px;
+            font-weight: 800;
+            line-height: 1.15;
+            letter-spacing: 0.3px;
+            text-transform: uppercase;
+            text-shadow: 0 2px 6px rgba(0, 0, 0, 0.65);
+            word-break: break-word;
+        }
+        .player-name-box.is-long-name {
+            font-size: 16.5px;
+        }
+        .player-role-box {
+            display: inline-block;
+            padding: 2px 12px;
+            border-radius: 999px;
+            background: rgba(250, 204, 21, 0.14);
+            border: 1px solid rgba(250, 204, 21, 0.36);
+            color: #fde047;
+            font-size: 11.5px;
+            font-weight: 800;
+            letter-spacing: 1.6px;
+            text-transform: uppercase;
+        }
+        /* Substitute Card */
+        .substitute-card-inner {
+            background: linear-gradient(180deg, #0b1f4a 0%, #050d24 100%);
         }
         .substitute-card-body {
-            width: 232px;
-            min-height: 330px;
-            height: 100%;
-            padding: 18px 14px;
-            border-radius: 28px;
-            border: 4px solid rgba(245, 158, 11, 0.9);
-            background:
-                linear-gradient(180deg, rgba(255, 247, 237, 0.98) 0%, rgba(254, 243, 199, 0.98) 100%);
-            color: #7c2d12;
+            width: 100%;
+            flex: 1;
+            min-height: 336px;
+            padding: 18px 16px;
             display: flex;
             flex-direction: column;
             justify-content: flex-start;
-            box-shadow: 0 20px 32px rgba(0, 0, 0, 0.18);
+            align-items: stretch;
+        }
+        .substitute-card-eyebrow {
+            text-align: center;
+            color: rgba(253, 224, 71, 0.78);
+            font-size: 11px;
+            font-weight: 800;
+            letter-spacing: 2.5px;
+            text-transform: uppercase;
+            margin-bottom: 4px;
         }
         .substitute-card-title {
-            margin-bottom: 14px;
             text-align: center;
-            font-size: 18px;
-            line-height: 1.25;
-            font-weight: 800;
+            color: #ffffff;
+            font-family: 'Teko', 'Outfit', sans-serif;
+            font-size: 28px;
+            line-height: 1;
+            font-weight: 700;
+            letter-spacing: 1.5px;
             text-transform: uppercase;
-            letter-spacing: 1px;
+        }
+        .substitute-divider {
+            width: 100%;
+            height: 2px;
+            margin: 10px 0 14px;
+            background: linear-gradient(90deg, transparent, #facc15, transparent);
         }
         .substitute-card-list {
+            flex: 1;
             display: flex;
             flex-direction: column;
-            gap: 10px;
+            justify-content: center;
+            gap: 11px;
         }
         .substitute-item {
-            padding: 8px 10px;
-            border-radius: 14px;
-            background: rgba(255, 255, 255, 0.78);
-            border: 1px solid rgba(245, 158, 11, 0.36);
-            font-size: 15px;
-            font-weight: 700;
-            line-height: 1.25;
-            text-align: left;
-            word-break: break-word;
-        }
-        .tournament-badge {
-            position: absolute;
-            right: 30px;
-            bottom: 32px;
-            z-index: 2;
             display: flex;
             align-items: center;
-            gap: 14px;
-            max-width: 360px;
-            padding: 14px 16px;
-            border-radius: 26px;
-            background: linear-gradient(135deg, rgba(15, 23, 42, 0.82), rgba(30, 41, 59, 0.62));
-            border: 1px solid rgba(255, 255, 255, 0.18);
-            box-shadow: 0 18px 34px rgba(0, 0, 0, 0.22);
-            backdrop-filter: blur(10px);
+            gap: 10px;
+            padding: 9px 11px;
+            border-radius: 12px;
+            background: rgba(15, 39, 92, 0.85);
+            border: 1px solid rgba(250, 204, 21, 0.32);
+        }
+        .substitute-slot {
+            width: 26px;
+            height: 26px;
+            flex: 0 0 26px;
+            border-radius: 7px;
+            background: linear-gradient(135deg, #fef08a, #f59e0b);
+            color: #061230;
+            font-size: 12px;
+            font-weight: 900;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .substitute-name {
+            color: #ffffff;
+            font-size: 15px;
+            font-weight: 700;
+            line-height: 1.2;
+            word-break: break-word;
+        }
+        /* Bottom Tournament Branding */
+        .tournament-footer {
+            margin-top: auto;
+            width: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 18px;
+            padding-top: 14px;
+        }
+        .footer-wing {
+            flex: 1;
+            height: 2px;
+        }
+        .footer-wing-left {
+            background: linear-gradient(90deg, transparent 0%, rgba(250, 204, 21, 0.72) 100%);
+        }
+        .footer-wing-right {
+            background: linear-gradient(90deg, rgba(250, 204, 21, 0.72) 0%, transparent 100%);
+        }
+        .tournament-badge {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            max-width: 560px;
+            padding: 10px 24px 10px 12px;
+            border-radius: 999px;
+            background: linear-gradient(135deg, rgba(9, 25, 64, 0.94) 0%, rgba(4, 11, 29, 0.96) 100%);
+            border: 1.5px solid rgba(250, 204, 21, 0.75);
+            box-shadow:
+                0 14px 30px rgba(0, 0, 0, 0.56),
+                0 0 20px rgba(250, 204, 21, 0.16);
         }
         .tournament-logo-shell {
-            width: 88px;
-            height: 88px;
-            flex: 0 0 88px;
-            border-radius: 22px;
-            background: rgba(255, 255, 255, 0.96);
-            padding: 8px;
-            box-shadow: inset 0 0 0 1px rgba(148, 163, 184, 0.18);
+            width: 70px;
+            height: 70px;
+            flex: 0 0 70px;
+            border-radius: 50%;
+            background: #ffffff;
+            border: 2px solid #facc15;
+            padding: 6px;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
         }
         .tournament-logo {
             width: 100%;
             height: 100%;
-            border-radius: 14px;
+            border-radius: 50%;
             object-fit: cover;
             object-position: center;
         }
@@ -801,38 +1247,104 @@ function buildBannerHtml(array $team, array $players, string $bgUrl, string $clo
             min-width: 0;
             display: flex;
             flex-direction: column;
-            gap: 4px;
+            gap: 2px;
         }
         .tournament-label {
-            color: rgba(191, 219, 254, 0.88);
-            font-size: 14px;
-            font-weight: 700;
-            letter-spacing: 2px;
+            color: #fde047;
+            font-size: 11px;
+            font-weight: 800;
+            letter-spacing: 2.5px;
             text-transform: uppercase;
         }
         .tournament-name {
             color: #ffffff;
-            font-size: 24px;
-            line-height: 1.15;
-            font-weight: 800;
-            word-break: break-word;
+            font-family: 'Teko', 'Outfit', sans-serif;
+            font-size: 32px;
+            line-height: 0.95;
+            font-weight: 700;
+            letter-spacing: 1.5px;
+            text-transform: uppercase;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 410px;
         }
     </style>
 </head>
 <body>
     <div class="banner">
+        <div class="banner-bg"></div>
+        <div class="atmosphere-overlay"></div>
+        <div class="floodlight-rig">
+            <div class="floodlight-beam floodlight-beam-left"></div>
+            <div class="floodlight-beam floodlight-beam-right"></div>
+            <div class="floodlight-core floodlight-core-left"></div>
+            <div class="floodlight-core floodlight-core-right"></div>
+            <div class="floodlight-halo-top"></div>
+        </div>
+        <div class="smoke-layer"></div>
+        <svg class="particles-svg" viewBox="0 0 1080 1920" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <defs>
+                <radialGradient id="goldSpark" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stop-color="#fffbeb" stop-opacity="1"/>
+                    <stop offset="45%" stop-color="#facc15" stop-opacity="0.88"/>
+                    <stop offset="100%" stop-color="#f59e0b" stop-opacity="0"/>
+                </radialGradient>
+                <radialGradient id="goldBokeh" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stop-color="#fde047" stop-opacity="0.34"/>
+                    <stop offset="60%" stop-color="#f59e0b" stop-opacity="0.12"/>
+                    <stop offset="100%" stop-color="#f59e0b" stop-opacity="0"/>
+                </radialGradient>
+            </defs>
+            <circle cx="110" cy="140" r="14" fill="url(#goldBokeh)"/>
+            <circle cx="962" cy="136" r="16" fill="url(#goldBokeh)"/>
+            <circle cx="72" cy="1640" r="18" fill="url(#goldBokeh)"/>
+            <circle cx="1008" cy="1660" r="16" fill="url(#goldBokeh)"/>
+            <circle cx="88" cy="112" r="5" fill="url(#goldSpark)"/>
+            <circle cx="164" cy="186" r="3.5" fill="url(#goldSpark)"/>
+            <circle cx="236" cy="84" r="2.8" fill="url(#goldSpark)"/>
+            <circle cx="942" cy="96" r="5.5" fill="url(#goldSpark)"/>
+            <circle cx="866" cy="198" r="3" fill="url(#goldSpark)"/>
+            <circle cx="788" cy="78" r="2.8" fill="url(#goldSpark)"/>
+            <circle cx="1018" cy="244" r="4" fill="url(#goldSpark)"/>
+            <circle cx="52" cy="340" r="4.5" fill="url(#goldSpark)"/>
+            <circle cx="1028" cy="480" r="4" fill="url(#goldSpark)"/>
+            <circle cx="38" cy="760" r="3.5" fill="url(#goldSpark)"/>
+            <circle cx="1042" cy="890" r="5" fill="url(#goldSpark)"/>
+            <circle cx="48" cy="1190" r="4.5" fill="url(#goldSpark)"/>
+            <circle cx="1032" cy="1340" r="4" fill="url(#goldSpark)"/>
+            <circle cx="86" cy="1560" r="5" fill="url(#goldSpark)"/>
+            <circle cx="198" cy="1680" r="3.5" fill="url(#goldSpark)"/>
+            <circle cx="984" cy="1610" r="5.5" fill="url(#goldSpark)"/>
+            <circle cx="872" cy="1710" r="3.5" fill="url(#goldSpark)"/>
+            <circle cx="142" cy="1824" r="4" fill="url(#goldSpark)"/>
+            <circle cx="936" cy="1836" r="4.5" fill="url(#goldSpark)"/>
+            <circle cx="312" cy="1848" r="3" fill="url(#goldSpark)"/>
+            <circle cx="764" cy="1854" r="3" fill="url(#goldSpark)"/>
+        </svg>
+        <div class="broadcast-frame"></div>
         <div class="content">
             <div class="team-header">
                 {$logoHtml}
                 <div class="team-info">
-                    <div class="team-name">{$teamName}</div>
-                    <div class="team-code">{$teamCode}</div>
+                    <div class="team-meta-row">
+                        {$teamCodeHtml}
+                        <span class="team-announcement-tag">SQUAD ANNOUNCEMENT</span>
+                    </div>
+                    <div class="{$teamNameClass}">{$teamName}</div>
+                    <div class="team-accent-bar"></div>
                 </div>
             </div>
-            <div class="squad-title">Squad Players</div>
-            {$rowsHtml}
+            <div class="squad-ribbon-wrap">
+                <div class="ribbon-line ribbon-line-left"></div>
+                <div class="squad-title">OFFICIAL SQUAD</div>
+                <div class="ribbon-line ribbon-line-right"></div>
+            </div>
+            <div class="squad-grid">
+                {$rowsHtml}
+            </div>
+            {$tournamentBadgeHtml}
         </div>
-        {$tournamentBadgeHtml}
     </div>
 </body>
 </html>
