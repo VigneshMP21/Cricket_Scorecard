@@ -1209,6 +1209,475 @@ $full_commentary = $stmt->fetchAll(PDO::FETCH_ASSOC);
         font-weight: 700;
         color: #1e293b;
     }
+
+    @media (max-width: 480px) {
+        #match-summary-wrapper,
+        #match-summary-wrapper .container {
+            overflow-x: hidden !important;
+            max-width: 100% !important;
+            width: 100% !important;
+        }
+
+        #match-summary-wrapper .container {
+            padding: 0 0 20px !important;
+        }
+
+        #match-summary-wrapper .match-result-banner {
+            margin-bottom: 10px !important;
+            width: 100% !important;
+        }
+
+        #match-summary-wrapper .match-result-banner > a.position-absolute {
+            top: 10px !important;
+            left: 12px !important;
+            margin: 0 !important;
+            font-size: 0.76rem !important;
+            line-height: 22px;
+        }
+
+        #match-summary-wrapper .match-result-banner .card-body {
+            padding: 10px 10px 12px !important;
+        }
+
+        #match-summary-wrapper .match-result-banner .badge-premium {
+            padding: 3px 10px !important;
+            font-size: 0.6rem !important;
+        }
+
+        #match-summary-wrapper .match-result-banner .mb-2 {
+            margin-bottom: 6px !important;
+        }
+
+        #match-summary-wrapper .match-result-banner h1.display-3 {
+            font-size: 1.2rem !important;
+            line-height: 1.18 !important;
+            margin-bottom: 8px !important;
+            letter-spacing: -0.02em !important;
+        }
+
+        #match-summary-wrapper .match-result-banner .row {
+            margin-left: 0 !important;
+            margin-right: 0 !important;
+        }
+
+        #match-summary-wrapper .match-result-banner .col-5 {
+            text-align: center !important;
+            display: flex;
+            justify-content: center;
+            padding: 0 4px !important;
+        }
+
+        #match-summary-wrapper .match-result-banner .col-5 > .d-inline-block {
+            margin: 0 !important;
+            width: 100%;
+            display: flex !important;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        #match-summary-wrapper .match-result-banner .col-5 .mb-3 {
+            margin-bottom: 5px !important;
+        }
+
+        #match-summary-wrapper .match-result-logo {
+            width: 52px !important;
+            height: 52px !important;
+            border-radius: 12px !important;
+        }
+
+        #match-summary-wrapper .match-result-banner .col-5 .badge.bg-warning {
+            width: 22px !important;
+            height: 22px !important;
+            padding: 0 !important;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        #match-summary-wrapper .match-result-banner .col-5 .badge.bg-warning i {
+            font-size: 0.6rem !important;
+        }
+
+        #match-summary-wrapper .match-result-banner .col-5 .h2 {
+            font-size: 1.12rem !important;
+            line-height: 1.1 !important;
+        }
+
+        #match-summary-wrapper .match-result-banner .col-5 .text-white-50 {
+            font-size: 0.62rem !important;
+            line-height: 1.2 !important;
+            margin-top: 2px !important;
+            letter-spacing: 0.02em !important;
+            max-width: 100%;
+            overflow-wrap: break-word;
+        }
+
+        #match-summary-wrapper .match-result-banner .col-2 {
+            padding: 0 !important;
+        }
+
+        #match-summary-wrapper .match-result-banner .col-2 > .bg-white.opacity-25 {
+            height: 12px !important;
+        }
+
+        #match-summary-wrapper .match-result-banner .col-2 > .fw-900 {
+            font-size: 0.76rem !important;
+            padding: 2px 0 !important;
+        }
+
+        #match-summary-wrapper .nav-pills {
+            width: calc(100% - 20px) !important;
+            max-width: calc(100% - 20px) !important;
+            margin: 0 auto 12px !important;
+            padding: 4px !important;
+            border-radius: 12px !important;
+            gap: 2px;
+            overflow-x: hidden !important;
+        }
+
+        #match-summary-wrapper .nav-pills .nav-item {
+            flex: 1 1 0 !important;
+            min-width: 0 !important;
+        }
+
+        #match-summary-wrapper .nav-pills .nav-link {
+            padding: 7px 2px !important;
+            font-size: 0.72rem !important;
+            border-radius: 9px !important;
+            text-align: center;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        #match-summary-wrapper .tab-content {
+            padding: 0 10px;
+            width: 100%;
+            box-sizing: border-box;
+        }
+
+        #match-summary-wrapper .tab-content > .tab-pane > .row {
+            margin-left: 0 !important;
+            margin-right: 0 !important;
+            row-gap: 12px;
+        }
+
+        #match-summary-wrapper .tab-content > .tab-pane > .row > [class*="col-"] {
+            padding-left: 0 !important;
+            padding-right: 0 !important;
+        }
+
+        #match-summary-wrapper .summary-card {
+            border-radius: 14px;
+            margin-bottom: 12px;
+            padding: 14px;
+        }
+
+        #match-summary-wrapper .summary-card > .bg-light.border-bottom {
+            padding: 10px 14px !important;
+        }
+
+        #match-summary-wrapper .summary-card > .bg-light.border-bottom .rounded-circle {
+            width: 30px !important;
+            height: 30px !important;
+            min-width: 30px;
+            padding: 0 !important;
+            margin-right: 10px !important;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        #match-summary-wrapper .summary-card > .bg-light.border-bottom h6 {
+            font-size: 0.8rem !important;
+        }
+
+        #match-summary-wrapper #pills-summary .col-lg-4.border-end {
+            border-right: 0 !important;
+            border-bottom: 1px solid #e2e8f0;
+        }
+
+        #match-summary-wrapper #pills-summary .col-lg-4 > .p-4,
+        #match-summary-wrapper #pills-summary .summary-card > .p-4 {
+            padding: 12px !important;
+        }
+
+        #match-summary-wrapper #pills-summary .col-lg-4 .mb-4 {
+            margin-bottom: 12px !important;
+        }
+
+        #match-summary-wrapper #pills-summary .col-lg-4 .mb-3 {
+            margin-bottom: 8px !important;
+        }
+
+        #match-summary-wrapper #pills-summary .col-lg-4 .rounded-3.p-3 {
+            padding: 10px !important;
+            margin-right: 10px !important;
+        }
+
+        #match-summary-wrapper #pills-summary .bg-slate-50.rounded-4.p-4 {
+            padding: 12px !important;
+            border-radius: 12px !important;
+        }
+
+        #match-summary-wrapper #pills-summary .bg-slate-50 .rounded-circle {
+            width: 52px !important;
+            height: 52px !important;
+            margin-bottom: 8px !important;
+        }
+
+        #match-summary-wrapper #pills-summary .col-lg-4 .gap-3 {
+            gap: 8px !important;
+        }
+
+        #match-summary-wrapper #pills-summary .col-lg-4 .rounded-4.p-3 {
+            padding: 10px 12px !important;
+            border-radius: 12px !important;
+            font-size: 0.85rem;
+        }
+
+        #match-summary-wrapper .award-card {
+            padding: 16px 14px !important;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+        }
+
+        #match-summary-wrapper .award-card .row,
+        #match-summary-wrapper .award-card .bg-light {
+            width: 100%;
+        }
+
+        #match-summary-wrapper .award-card .badge.mb-4 {
+            margin-bottom: 12px !important;
+            font-size: 0.7rem;
+            padding: 6px 12px !important;
+        }
+
+        #match-summary-wrapper .award-card .mb-4 {
+            margin-bottom: 10px !important;
+        }
+
+        #match-summary-wrapper .award-player-img {
+            width: 84px;
+            height: 84px;
+            border-width: 3px;
+        }
+
+        #match-summary-wrapper .award-card h4 {
+            font-size: 1.05rem !important;
+        }
+
+        #match-summary-wrapper .award-card .stat-box {
+            padding: 10px 6px !important;
+            border-radius: 10px !important;
+        }
+
+        #match-summary-wrapper #pills-summary .row.g-4 {
+            --bs-gutter-y: 0.85rem;
+        }
+
+        #match-summary-wrapper #pills-summary .p-3.rounded-4 {
+            padding: 10px 12px !important;
+            border-radius: 12px !important;
+        }
+
+        #match-summary-wrapper #pills-summary .p-3.rounded-4 .d-flex.align-items-center.justify-content-between {
+            gap: 8px;
+        }
+
+        #match-summary-wrapper #pills-summary .p-3.rounded-4 .d-flex.align-items-center.gap-2 {
+            min-width: 0;
+        }
+
+        #match-summary-wrapper #pills-summary .p-3.rounded-4 .small.fw-700 {
+            font-size: 0.78rem;
+            line-height: 1.25;
+            overflow-wrap: break-word;
+        }
+
+        #match-summary-wrapper #pills-summary .p-3.rounded-4 .text-end {
+            flex-shrink: 0;
+        }
+
+        #match-summary-wrapper .inning-header {
+            padding: 10px 12px !important;
+            border-radius: 14px !important;
+            margin-bottom: 8px !important;
+        }
+
+        #match-summary-wrapper .sc-table-wrap {
+            display: none !important;
+        }
+
+        #match-summary-wrapper .sc-mobile-list {
+            display: block !important;
+        }
+
+        #match-summary-wrapper .fow-card {
+            padding: 8px 12px;
+            border-radius: 10px;
+            font-size: 0.82rem;
+        }
+
+        #match-summary-wrapper #pills-teams .summary-card > .bg-light {
+            padding: 10px 14px !important;
+            gap: 10px !important;
+        }
+
+        #match-summary-wrapper #pills-teams .summary-card > .bg-light img {
+            width: 36px !important;
+            height: 36px !important;
+        }
+
+        #match-summary-wrapper #pills-teams .summary-card > .bg-light h6 {
+            font-size: 1rem !important;
+        }
+
+        #match-summary-wrapper #pills-teams .player-row {
+            padding: 9px 10px !important;
+        }
+
+        #match-summary-wrapper #pills-teams .player-image-sm {
+            width: 42px !important;
+            height: 42px !important;
+            border-radius: 10px !important;
+            margin-right: 0 !important;
+        }
+
+        #match-summary-wrapper #pills-teams .player-row .ms-3 {
+            margin-left: 10px !important;
+            min-width: 0;
+        }
+
+        #match-summary-wrapper #pills-teams .player-row .d-flex.align-items-center.gap-2.mb-1 {
+            flex-wrap: wrap;
+            gap: 6px !important;
+        }
+
+        #match-summary-wrapper #pills-commentary .inning-divider {
+            padding: 9px 12px;
+            font-size: 0.78rem;
+        }
+
+        #match-summary-wrapper #pills-commentary .commentary-item {
+            padding: 10px 12px;
+            gap: 10px;
+        }
+
+        #match-summary-wrapper #pills-commentary .ball-num {
+            min-width: 32px;
+            font-size: 0.78rem;
+            padding-top: 3px;
+        }
+
+        #match-summary-wrapper #pills-commentary .ball-event-badge {
+            width: 28px;
+            height: 28px;
+            font-size: 0.72rem;
+        }
+
+        #match-summary-wrapper #pills-commentary .commentary-item .flex-grow-1 {
+            min-width: 0;
+            word-break: break-word;
+            font-size: 0.85rem;
+        }
+    }
+
+    @media (max-width: 400px) {
+        #match-summary-wrapper .match-result-banner .card-body {
+            padding: 10px 8px 10px !important;
+        }
+
+        #match-summary-wrapper .match-result-banner h1.display-3 {
+            font-size: 1.08rem !important;
+            margin-bottom: 8px !important;
+        }
+
+        #match-summary-wrapper .match-result-logo {
+            width: 46px !important;
+            height: 46px !important;
+        }
+
+        #match-summary-wrapper .match-result-banner .col-5 .h2 {
+            font-size: 1.02rem !important;
+        }
+
+        #match-summary-wrapper .match-result-banner .col-5 .text-white-50 {
+            font-size: 0.59rem !important;
+        }
+
+        #match-summary-wrapper .nav-pills {
+            width: calc(100% - 16px) !important;
+            max-width: calc(100% - 16px) !important;
+            margin: 0 auto 10px !important;
+        }
+
+        #match-summary-wrapper .nav-pills .nav-link {
+            padding: 6px 2px !important;
+            font-size: 0.67rem !important;
+        }
+
+        #match-summary-wrapper .tab-content {
+            padding: 0 8px;
+        }
+
+        #match-summary-wrapper .award-player-img {
+            width: 74px;
+            height: 74px;
+        }
+
+        #match-summary-wrapper .inning-header .header-col-left {
+            width: 58px;
+        }
+
+        #match-summary-wrapper .inning-header .header-logo-container {
+            width: 36px !important;
+            height: 36px !important;
+        }
+
+        #match-summary-wrapper .inning-header .header-col-center {
+            padding: 0 8px;
+        }
+
+        #match-summary-wrapper .inning-header .header-team-name {
+            font-size: 0.8rem;
+        }
+
+        #match-summary-wrapper .inning-header .header-col-right {
+            width: 72px;
+        }
+
+        #match-summary-wrapper .inning-header .header-score {
+            font-size: 0.98rem !important;
+        }
+
+        #match-summary-wrapper .sc-mobile-header,
+        #match-summary-wrapper .sc-mobile-row {
+            padding-left: 10px;
+            padding-right: 10px;
+        }
+
+        #match-summary-wrapper .sc-mobile-header .sc-stat,
+        #match-summary-wrapper .sc-mobile-row .sc-stat {
+            width: 30px;
+            font-size: 0.74rem;
+        }
+
+        #match-summary-wrapper .sc-mobile-row .sc-player-img {
+            width: 30px;
+            height: 30px;
+        }
+
+        #match-summary-wrapper .sc-mobile-row .sc-player-name {
+            font-size: 0.78rem;
+        }
+
+        #match-summary-wrapper #pills-teams .summary-card > .bg-light h6 {
+            font-size: 0.92rem !important;
+        }
+    }
 </style>
 
 <div id="match-summary-wrapper">
