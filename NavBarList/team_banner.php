@@ -24,16 +24,16 @@ $team_id = (int) $_GET['team_id'];
 $cloudName = $_ENV['CLOUDINARY_CLOUD_NAME'] ?? 'dffnuolqw';
 
 $templates = [
-    1 => ['name' => 'Template 1', 'bg' => 'https://res.cloudinary.com/dffnuolqw/image/upload/v1778947936/5_uwfdhs.avif'],
-    2 => ['name' => 'Template 2', 'bg' => 'https://res.cloudinary.com/dffnuolqw/image/upload/v1778947969/Gemini_Generated_Image_yilyjuyilyjuyily_rr26yz.png'],
-    3 => ['name' => 'Template 3', 'bg' => 'https://res.cloudinary.com/dffnuolqw/image/upload/v1778947854/3_h6sxds.jpg'],
-    4 => ['name' => 'Template 4', 'bg' => 'https://res.cloudinary.com/dffnuolqw/image/upload/v1778947857/2_xa5j1c.png'],
-    5 => ['name' => 'Template 5', 'bg' => 'https://res.cloudinary.com/dffnuolqw/image/upload/v1778947853/4_lq0yxq.jpg'],
-    6 => ['name' => 'Template 6', 'bg' => 'https://res.cloudinary.com/dffnuolqw/image/upload/v1779122063/8_l1b2qy.png'],
-    7 => ['name' => 'Template 7', 'bg' => 'https://res.cloudinary.com/dffnuolqw/image/upload/v1779122063/6_krhnxn.png'],
-    8 => ['name' => 'Template 8', 'bg' => 'https://res.cloudinary.com/dffnuolqw/image/upload/v1779122063/7_mtilbl.png'],
-    9 => ['name' => 'Template 9', 'bg' => 'https://res.cloudinary.com/dffnuolqw/image/upload/v1779122064/10_po6ddp.png'],
-    10 => ['name' => 'Template 10', 'bg' => 'https://res.cloudinary.com/dffnuolqw/image/upload/v1779122069/9_kin3wc.png'],
+    1 => ['name' => 'Template 1', 'bg' => 'https://res.cloudinary.com/dffnuolqw/image/upload/v1796810192/1_vttrdh.png'],
+    2 => ['name' => 'Template 2', 'bg' => 'https://res.cloudinary.com/dffnuolqw/image/upload/v1796810190/4_fciakm.png'],
+    3 => ['name' => 'Template 3', 'bg' => 'https://res.cloudinary.com/dffnuolqw/image/upload/v1796810190/8_ctjdby.png'],
+    4 => ['name' => 'Template 4', 'bg' => 'https://res.cloudinary.com/dffnuolqw/image/upload/v1796810189/7_lmlvto.png'],
+    5 => ['name' => 'Template 5', 'bg' => 'https://res.cloudinary.com/dffnuolqw/image/upload/v1796810189/2_fkwlfr.png'],
+    6 => ['name' => 'Template 6', 'bg' => 'https://res.cloudinary.com/dffnuolqw/image/upload/v1796810188/10_kgzf1g.png'],
+    7 => ['name' => 'Template 7', 'bg' => 'https://res.cloudinary.com/dffnuolqw/image/upload/v1796810188/3_akd7xn.png'],
+    8 => ['name' => 'Template 8', 'bg' => 'https://res.cloudinary.com/dffnuolqw/image/upload/v1796810186/5_f5p71l.png'],
+    9 => ['name' => 'Template 9', 'bg' => 'https://res.cloudinary.com/dffnuolqw/image/upload/v1796810185/9_cx6hs9.png'],
+    10 => ['name' => 'Template 10', 'bg' => 'https://res.cloudinary.com/dffnuolqw/image/upload/v1796810593/6_zew4yi.png'],
 ];
 
 const BANNER_WIDTH = 1080;
