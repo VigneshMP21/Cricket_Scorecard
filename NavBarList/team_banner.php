@@ -495,18 +495,10 @@ function buildPlayerCardHtml(array $player, array $team): string
     $leaderBadgeHtml = '';
     if ($isCaptain) {
         $cardClass .= ' is-captain';
-        $leaderBadgeHtml = "
-            <div class='leader-badge leader-badge-captain'>
-                <span class='leader-badge-code'>C</span>
-                <span class='leader-badge-label'>CAPTAIN</span>
-            </div>";
+        $leaderBadgeHtml = "<div class='leader-badge leader-badge-captain'>C</div>";
     } elseif ($isViceCaptain) {
         $cardClass .= ' is-vc';
-        $leaderBadgeHtml = "
-            <div class='leader-badge leader-badge-vc'>
-                <span class='leader-badge-code'>VC</span>
-                <span class='leader-badge-label'>VICE CAPT</span>
-            </div>";
+        $leaderBadgeHtml = "<div class='leader-badge leader-badge-vc'>VC</div>";
     }
 
     $nameClass = 'player-name-box';
@@ -654,13 +646,13 @@ function buildBannerHtml(array $team, array $players, string $bgUrl, string $clo
         *{margin:0;padding:0;box-sizing:border-box}
         body{width:1080px;height:1920px;overflow:hidden;font-family:'Outfit',sans-serif;background:#040b1d}
         .banner{width:1080px;height:1920px;position:relative;overflow:hidden;background:linear-gradient(#061230,#091d4a 45%,#040b1c)}
-        .banner-bg{position:absolute;inset:0;background:url('{$safeBgUrl}') center/cover no-repeat;opacity:.56;transform:scale(1.03)}
-        .atmosphere-overlay{position:absolute;inset:0;background:linear-gradient(180deg,rgba(4,11,29,.74),rgba(9,25,64,.48) 26%,rgba(8,22,58,.54) 64%,rgba(4,10,26,.9)),radial-gradient(ellipse 90% 42% at 50% 10%,rgba(250,204,21,.14),transparent 70%)}
+        .banner-bg{position:absolute;inset:0;background:url('{$safeBgUrl}') center/cover no-repeat;opacity:.9}
+        .atmosphere-overlay{position:absolute;inset:0;background:linear-gradient(180deg,rgba(4,11,29,.26),rgba(6,16,42,.04) 24%,rgba(6,16,42,.06) 76%,rgba(4,10,26,.4))}
         .stadium-lights{position:absolute;inset:0;pointer-events:none;z-index:1;overflow:hidden}
-        .light-beam{position:absolute;top:-180px;width:560px;height:1180px;transform-origin:50% 0%;filter:blur(18px)}
-        .light-beam-l{left:-140px;transform:rotate(-28deg);background:radial-gradient(ellipse 52% 88% at 50% 10%,rgba(255,252,232,.34),rgba(250,204,21,.14) 26%,rgba(59,130,246,.08) 54%,transparent 78%)}
-        .light-beam-r{right:-140px;transform:rotate(28deg);background:radial-gradient(ellipse 52% 88% at 50% 10%,rgba(255,252,232,.32),rgba(250,204,21,.13) 26%,rgba(59,130,246,.08) 54%,transparent 78%)}
-        .light-halo{position:absolute;inset:0;background:radial-gradient(circle at 6% 3%,rgba(255,253,240,.58),rgba(250,204,21,.16) 14%,transparent 32%),radial-gradient(circle at 94% 3%,rgba(255,253,240,.54),rgba(250,204,21,.15) 14%,transparent 32%),radial-gradient(ellipse 75% 24% at 50% 14%,rgba(250,204,21,.14),transparent 74%),radial-gradient(ellipse 95% 22% at 50% 90%,rgba(59,130,246,.16),transparent 75%)}
+        .light-beam{position:absolute;top:-180px;width:520px;height:1040px;transform-origin:50% 0%;filter:blur(18px)}
+        .light-beam-l{left:-140px;transform:rotate(-28deg);background:radial-gradient(ellipse 52% 88% at 50% 10%,rgba(255,252,232,.22),rgba(250,204,21,.08) 28%,transparent 76%)}
+        .light-beam-r{right:-140px;transform:rotate(28deg);background:radial-gradient(ellipse 52% 88% at 50% 10%,rgba(255,252,232,.2),rgba(250,204,21,.08) 28%,transparent 76%)}
+        .light-halo{position:absolute;inset:0;background:radial-gradient(circle at 6% 3%,rgba(255,253,240,.38),rgba(250,204,21,.1) 14%,transparent 30%),radial-gradient(circle at 94% 3%,rgba(255,253,240,.34),rgba(250,204,21,.1) 14%,transparent 30%)}
         .gold-dust{position:absolute;left:0;top:0;width:6px;height:6px;border-radius:50%;background:transparent;pointer-events:none;z-index:2;box-shadow:88px 112px 2px 1px #fde047,164px 186px 1px 0 #fef08a,942px 96px 2px 1.5px #facc15,866px 198px 1px 0 #fef08a,52px 340px 2px 1px #facc15,1028px 480px 1.5px .5px #fde047,38px 760px 1.5px 0 #fef08a,1042px 890px 2px 1px #facc15,48px 1190px 2px 1px #fde047,1032px 1340px 1.5px .5px #facc15,86px 1560px 2px 1px #fde047,984px 1610px 2px 1.5px #facc15,142px 1824px 1.5px .5px #fef08a,936px 1836px 2px 1px #fde047,110px 140px 14px 4px rgba(253,224,71,.22),962px 136px 16px 4px rgba(250,204,21,.22),72px 1640px 18px 5px rgba(245,158,11,.2),1008px 1660px 16px 4px rgba(250,204,21,.2)}
         .broadcast-frame{position:absolute;inset:16px;border-radius:26px;border:1.5px solid rgba(251,191,36,.34);pointer-events:none;z-index:2}
         .content {
@@ -898,58 +890,9 @@ function buildBannerHtml(array $team, array $players, string $bgUrl, string $clo
             background: linear-gradient(180deg, transparent 0%, rgba(6, 15, 36, 0.88) 100%);
             pointer-events: none;
         }
-        /* Captain & Vice-Captain Gold Badges */
-        .leader-badge {
-            position: absolute;
-            top: 10px;
-            right: 10px;
-            z-index: 4;
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            padding: 4px 10px 4px 6px;
-            border-radius: 999px;
-            border: 1.5px solid #fffbeb;
-            box-shadow: 0 6px 16px rgba(0, 0, 0, 0.55);
-        }
-        .leader-badge-captain {
-            background: linear-gradient(135deg, #fffbeb 0%, #fde047 45%, #eab308 100%);
-            border-color: #ffffff;
-            color: #061230;
-        }
-        .leader-badge-vc {
-            background: linear-gradient(135deg, #fef3c7 0%, #f59e0b 52%, #b45309 100%);
-            border-color: #fde68a;
-            color: #061230;
-        }
-        .leader-badge-code {
-            min-width: 26px;
-            height: 24px;
-            padding: 0 6px;
-            border-radius: 999px;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            font-family: 'Teko', 'Outfit', sans-serif;
-            font-size: 16px;
-            font-weight: 700;
-            line-height: 1;
-            letter-spacing: 0.5px;
-        }
-        .leader-badge-captain .leader-badge-code {
-            background: #061230;
-            color: #fde047;
-        }
-        .leader-badge-vc .leader-badge-code {
-            background: #08183e;
-            color: #fef3c7;
-        }
-        .leader-badge-label {
-            font-size: 11px;
-            font-weight: 900;
-            letter-spacing: 0.9px;
-            text-transform: uppercase;
-        }
+        .leader-badge{position:absolute;top:10px;right:10px;z-index:4;min-width:38px;height:36px;padding:0 10px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;font-family:'Teko','Outfit',sans-serif;font-size:23px;font-weight:700;line-height:1;letter-spacing:.6px;border:2px solid #fffbeb;box-shadow:0 6px 16px rgba(0,0,0,.6)}
+        .leader-badge-captain{background:linear-gradient(135deg,#fffbeb,#fde047 50%,#eab308);border-color:#fff;color:#061230}
+        .leader-badge-vc{background:linear-gradient(135deg,#fef3c7,#f59e0b 52%,#b45309);border-color:#fde68a;color:#061230}
         /* Premium Dark Gradient Name & Role Panel */
         .player-meta {
             position: relative;
