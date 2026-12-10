@@ -466,6 +466,75 @@ body.cpt-auth-body {
   line-height: 1.5;
 }
 
+/* Sign-in method toggle (Email Address / Mobile Number) */
+.cpt-login-mode-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  padding: 5px;
+  margin-bottom: 18px;
+  border-radius: 12px;
+  background-color: #F1F5F9;
+  border: 1px solid var(--cpt-border-light);
+}
+
+.cpt-login-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--cpt-slate-dark);
+  font-family: inherit;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 180ms ease, color 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.cpt-login-mode-btn svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+.cpt-login-mode-btn:hover {
+  color: var(--cpt-navy);
+}
+
+.cpt-login-mode-btn.is-active {
+  background-color: #FFFFFF;
+  color: var(--cpt-navy);
+  font-weight: 700;
+  border-color: rgba(8, 127, 91, 0.28);
+  box-shadow: 0 2px 6px rgba(11, 22, 40, 0.08);
+}
+
+.cpt-login-mode-btn.is-active svg {
+  color: var(--cpt-green);
+}
+
+.cpt-login-mode-btn:focus-visible {
+  outline: 2px solid var(--cpt-green);
+  outline-offset: 2px;
+}
+
+.cpt-input-icon--phone {
+  display: none;
+}
+
+#loginForm[data-mode="phone"] .cpt-input-icon--email {
+  display: none;
+}
+
+#loginForm[data-mode="phone"] .cpt-input-icon--phone {
+  display: inline-block;
+}
+
 /* ==========================================================================
    Form Sections & Grid (Registration)
    ========================================================================== */

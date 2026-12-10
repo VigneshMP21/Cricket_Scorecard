@@ -68,6 +68,16 @@
     }
   }
 
+  function normalizePhoneDigits(raw) {
+    let digits = (raw || '').replace(/\D+/g, '');
+    if (digits.length === 12 && digits.startsWith('91')) {
+      digits = digits.slice(2);
+    } else if (digits.length === 11 && digits.startsWith('0')) {
+      digits = digits.slice(1);
+    }
+    return digits;
+  }
+
   function getCustomValidationMessage(input) {
     // Clear any previous custom error before re-evaluating native constraints
     input.setCustomValidity('');
@@ -76,6 +86,19 @@
 
     if (input.hasAttribute('required') && trimmed === '') {
       return input.dataset.requiredMsg || 'This field is required.';
+    }
+    if (input.id === 'login_identifier' && trimmed !== '') {
+      const form = document.getElementById('loginForm');
+      const mode = form?.dataset.mode === 'phone' ? 'phone' : 'email';
+      const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(trimmed);
+      const digits = normalizePhoneDigits(trimmed);
+      const phoneOk = !trimmed.includes('@') && /^[0-9]{10}$/.test(digits);
+      if (emailOk || phoneOk) {
+        return '';
+      }
+      return mode === 'phone'
+        ? 'Please enter a valid 10-digit mobile number.'
+        : (input.dataset.invalidMsg || 'Please enter a valid email address or 10-digit mobile number.');
     }
     if (input.type === 'email' && trimmed !== '') {
       const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(trimmed);
@@ -752,8 +775,65 @@
     });
   }
 
+  function initLoginModeToggle() {
+    const form = document.getElementById('loginForm');
+    const modeInput = document.getElementById('loginModeInput');
+    const identifierInput = document.getElementById('login_identifier');
+    const labelText = document.querySelector('#loginIdentifierLabel .cpt-label-text');
+    const modeBtns = document.querySelectorAll('[data-login-mode]');
+    if (!form || !modeInput || !identifierInput || !modeBtns.length) return;
+
+    function applyMode(nextMode, focusField) {
+      const mode = nextMode === 'phone' ? 'phone' : 'email';
+      form.dataset.mode = mode;
+      modeInput.value = mode;
+
+      modeBtns.forEach((btn) => {
+        const active = btn.getAttribute('data-login-mode') === mode;
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+
+      if (labelText) {
+        labelText.textContent = mode === 'phone' ? 'Mobile Number' : 'Email Address';
+      }
+
+      identifierInput.type = mode === 'phone' ? 'tel' : 'email';
+      identifierInput.setAttribute('inputmode', mode === 'phone' ? 'tel' : 'email');
+      identifierInput.placeholder = mode === 'phone' ? '10-digit mobile number' : 'you@example.com';
+
+      if (identifierInput.classList.contains('cpt-is-invalid')) {
+        validateField(identifierInput, true, false);
+      } else {
+        identifierInput.setCustomValidity('');
+      }
+
+      if (focusField) {
+        identifierInput.focus();
+      }
+    }
+
+    modeBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        applyMode(btn.getAttribute('data-login-mode'), true);
+      });
+    });
+
+    // Auto-sync visual mode if user enters an email or 10-digit phone directly
+    identifierInput.addEventListener('blur', () => {
+      const val = identifierInput.value.trim();
+      if (!val) return;
+      if (val.includes('@') && form.dataset.mode !== 'email') {
+        applyMode('email', false);
+      } else if (!val.includes('@') && /^[0-9]{10}$/.test(normalizePhoneDigits(val)) && form.dataset.mode !== 'phone') {
+        applyMode('phone', false);
+      }
+    });
+  }
+
   document.addEventListener('DOMContentLoaded', () => {
     initPasswordToggles();
+    initLoginModeToggle();
     initFormValidation();
     initPasswordFeedback();
     initPhotoUploader();

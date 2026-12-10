@@ -122,7 +122,7 @@ function cpt_render_auth_start(array $config): void
         <link rel="stylesheet" href="../assets/vendor/cropperjs/cropper.min.css">
     <?php endif; ?>
 
-    <link rel="stylesheet" href="../assets/css/auth.css?v=20261210c">
+    <link rel="stylesheet" href="../assets/css/auth.css?v=20261211">
 </head>
 <body class="cpt-auth-body">
     <a href="#auth-main-content" class="cpt-skip-link cpt-sr-only">Skip to authentication form</a>
@@ -238,7 +238,7 @@ function cpt_render_auth_end(bool $includeCropper = false): void
         <script src="../assets/vendor/cropperjs/cropper.min.js"></script>
     <?php endif; ?>
 
-    <script src="../assets/js/auth.js?v=20261210c"></script>
+    <script src="../assets/js/auth.js?v=20261211"></script>
 
     <!-- OneSignal Player ID Sync (Android WebView) -->
     <script>
