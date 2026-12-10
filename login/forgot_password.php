@@ -3,13 +3,11 @@
 // OTP-based Forgot Password page
 
 require_once '../includes/db.php';
+require_once '../includes/auth_components.php';
 date_default_timezone_set('Asia/Kolkata');
 
 // Redirect if already logged in
-if (isset($_SESSION['user_id'])) {
-    header("Location: index.php");
-    exit();
-}
+cpt_auth_redirect_if_logged_in();
 
 // Initialize variables
 $email = '';
@@ -21,19 +19,62 @@ $success = '';
 $otp_sent = '';
 $show_otp_form = false;
 
+// Process AJAX resend OTP request before any HTML output
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['resend_otp'])) {
+    $email = mysqli_real_escape_string($conn, trim((string) ($_POST['email'] ?? '')));
+
+    if ($email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        $otp_code = str_pad((string) mt_rand(0, 999999), 6, '0', STR_PAD_LEFT);
+        $otp_expiry = date('Y-m-d H:i:s', strtotime('+10 minutes'));
+
+        $update_sql = "UPDATE users SET otp_code = ?, otp_expiry = ? WHERE email = ?";
+        $update_stmt = mysqli_prepare($conn, $update_sql);
+        if ($update_stmt) {
+            mysqli_stmt_bind_param($update_stmt, "sss", $otp_code, $otp_expiry, $email);
+            if (mysqli_stmt_execute($update_stmt)) {
+                $user_name = 'Player';
+                $name_sql = "SELECT name FROM users WHERE email = ?";
+                $name_stmt = mysqli_prepare($conn, $name_sql);
+                if ($name_stmt) {
+                    mysqli_stmt_bind_param($name_stmt, "s", $email);
+                    mysqli_stmt_execute($name_stmt);
+                    mysqli_stmt_bind_result($name_stmt, $fetched_name);
+                    if (mysqli_stmt_fetch($name_stmt) && !empty($fetched_name)) {
+                        $user_name = $fetched_name;
+                    }
+                    mysqli_stmt_close($name_stmt);
+                }
+
+                if (sendOTPEmail($email, $user_name, $otp_code)) {
+                    echo '<div class="cpt-alert cpt-alert--success">New verification code sent to your email.</div>';
+                } else {
+                    echo '<div class="cpt-alert cpt-alert--error">Failed to send verification code. Please try again.</div>';
+                }
+            } else {
+                echo '<div class="cpt-alert cpt-alert--error">Failed to generate new verification code. Please try again.</div>';
+            }
+            mysqli_stmt_close($update_stmt);
+        } else {
+            echo '<div class="cpt-alert cpt-alert--error">Unable to process request right now.</div>';
+        }
+    } else {
+        echo '<div class="cpt-alert cpt-alert--error">Please provide a valid email address.</div>';
+    }
+    exit;
+}
+
 // Process form submission
-if ($_SERVER['REQUEST_METHOD'] == 'POST') {
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
         if (isset($_POST['send_otp'])) {
             // Step 1: Send OTP
-            $email = mysqli_real_escape_string($conn, trim($_POST['email'] ?? ''));
+            $email = mysqli_real_escape_string($conn, trim((string) ($_POST['email'] ?? '')));
 
-            if (empty($email)) {
-                $error = "Please enter your email address";
+            if ($email === '') {
+                $error = "Please enter your email address.";
             } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-                $error = "Invalid email format";
+                $error = "Please enter a valid email address.";
             } else {
-                // Check if email exists
                 $sql = "SELECT id, name FROM users WHERE email = ?";
                 $stmt = mysqli_prepare($conn, $sql);
                 if (!$stmt) {
@@ -46,11 +87,9 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                 $result = mysqli_stmt_get_result($stmt);
 
                 if ($row = mysqli_fetch_assoc($result)) {
-                    // Generate 6-digit OTP
-                    $otp_code = str_pad(mt_rand(0, 999999), 6, '0', STR_PAD_LEFT);
+                    $otp_code = str_pad((string) mt_rand(0, 999999), 6, '0', STR_PAD_LEFT);
                     $otp_expiry = date('Y-m-d H:i:s', strtotime('+10 minutes'));
 
-                    // Save OTP to database
                     $update_sql = "UPDATE users SET otp_code = ?, otp_expiry = ? WHERE email = ?";
                     $update_stmt = mysqli_prepare($conn, $update_sql);
                     if (!$update_stmt) {
@@ -59,38 +98,41 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                     mysqli_stmt_bind_param($update_stmt, "sss", $otp_code, $otp_expiry, $email);
 
                     if (mysqli_stmt_execute($update_stmt)) {
-                        // Send email
                         if (sendOTPEmail($email, $row['name'], $otp_code)) {
-                            $otp_sent = "OTP has been sent to your email. Please check your inbox.";
+                            $otp_sent = "A 6-digit verification code has been sent to your email. Please check your inbox.";
                             $show_otp_form = true;
                         } else {
-                            $error = "Failed to send OTP email. Please try again.";
+                            $error = "Failed to send verification email. Please try again.";
                         }
                     } else {
                         throw new Exception("OTP update execute failed: " . mysqli_stmt_error($update_stmt));
                     }
                     mysqli_stmt_close($update_stmt);
                 } else {
-                    $error = "Email not found in our system";
+                    $error = "Unable to find a registered account for that email address. Please verify and try again.";
                 }
                 mysqli_stmt_close($stmt);
             }
         } elseif (isset($_POST['verify_reset'])) {
             // Step 2: Verify OTP and reset password
-            $email = mysqli_real_escape_string($conn, trim($_POST['email'] ?? ''));
-            $otp = trim($_POST['otp'] ?? '');
-            $new_password = $_POST['new_password'] ?? '';
-            $confirm_password = $_POST['confirm_password'] ?? '';
+            $email = mysqli_real_escape_string($conn, trim((string) ($_POST['email'] ?? '')));
+            $otp = trim((string) ($_POST['otp'] ?? ''));
+            $new_password = (string) ($_POST['new_password'] ?? '');
+            $confirm_password = (string) ($_POST['confirm_password'] ?? '');
 
-            // Validate inputs
-            if (empty($email) || empty($otp) || empty($new_password) || empty($confirm_password)) {
-                $error = "All fields are required";
+            if ($email === '' || $otp === '' || $new_password === '' || $confirm_password === '') {
+                $error = "All fields are required.";
+                $show_otp_form = true;
+            } elseif (!preg_match('/^\d{6}$/', $otp)) {
+                $error = "Please enter a valid 6-digit verification code.";
+                $show_otp_form = true;
             } elseif (strlen($new_password) < 6) {
-                $error = "Password must be at least 6 characters";
+                $error = "Password must be at least 6 characters.";
+                $show_otp_form = true;
             } elseif ($new_password !== $confirm_password) {
-                $error = "Passwords do not match";
+                $error = "Passwords do not match.";
+                $show_otp_form = true;
             } else {
-                // Verify OTP - TRIM the stored OTP before comparison
                 $sql = "SELECT id, otp_code, otp_expiry FROM users WHERE email = ?";
                 $stmt = mysqli_prepare($conn, $sql);
                 mysqli_stmt_bind_param($stmt, "s", $email);
@@ -99,16 +141,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                 mysqli_stmt_fetch($stmt);
                 mysqli_stmt_close($stmt);
 
-                // Debug logging
-                error_log("Email: $email");
-                error_log("Input OTP: '$otp'");
-                error_log("Stored OTP: '$stored_otp'");
-                error_log("Stored Expiry: '$stored_expiry'");
-                error_log("Current Time: " . date('Y-m-d H:i:s'));
-
-                // Check if OTP exists, matches, and is not expired
                 if ($stored_otp && trim($stored_otp) === trim($otp) && $stored_expiry > date('Y-m-d H:i:s')) {
-                    // OTP is valid, reset password
                     $hashed_password = password_hash($new_password, PASSWORD_DEFAULT);
 
                     $update_sql = "UPDATE users SET password = ?, otp_code = NULL, otp_expiry = NULL WHERE email = ?";
@@ -116,38 +149,30 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                     mysqli_stmt_bind_param($update_stmt, "ss", $hashed_password, $email);
 
                     if (mysqli_stmt_execute($update_stmt)) {
-                        // Store email for confirmation before clearing it
                         $confirmation_email = $email;
-
-                        // Send confirmation email BEFORE clearing variables
                         $email_sent = sendPasswordResetConfirmation($confirmation_email);
 
-                        $success = "Password has been reset successfully! You can now login.";
-
-                        // Add email notification info if email was sent
+                        $success = "Password has been reset successfully! You can now sign in.";
                         if ($email_sent) {
                             $success .= " A confirmation email has been sent to your address.";
-                        } else {
-                            $success .= " (Note: Confirmation email could not be sent, but your password has been reset. You can still login.)";
                         }
 
-                        // Clear all fields AFTER sending email
                         $email = $otp = $new_password = $confirm_password = '';
                         $show_otp_form = false;
                     } else {
                         $error = "Failed to reset password. Please try again.";
+                        $show_otp_form = true;
                     }
                     mysqli_stmt_close($update_stmt);
                 } else {
-                    // Detailed error message
                     if (!$stored_otp) {
-                        $error = "No OTP found. Please request a new OTP.";
+                        $error = "No active verification code found. Please request a new code.";
                     } elseif (trim($stored_otp) !== trim($otp)) {
-                        $error = "Invalid OTP. Please check and try again.";
+                        $error = "Invalid verification code. Please check and try again.";
                     } elseif ($stored_expiry <= date('Y-m-d H:i:s')) {
-                        $error = "OTP has expired. Please request a new OTP.";
+                        $error = "This verification code has expired. Please request a new code.";
                     } else {
-                        $error = "Invalid or expired OTP. Please request a new OTP.";
+                        $error = "Invalid or expired verification code. Please request a new code.";
                     }
                     $show_otp_form = true;
                 }
@@ -159,691 +184,250 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     }
 }
 
-require_once '../includes/header.php';
+cpt_render_auth_start([
+    'title' => $show_otp_form ? 'Reset Password' : 'Forgot Password',
+    'description' => 'Reset your CPT League account password securely using email verification.',
+    'kicker' => 'Account Recovery',
+    'headlineLine1' => 'BACK IN',
+    'headlineLine2' => 'THE CREASE.',
+    'subtext' => 'Verify your email and regain secure access to your CPT League account.',
+    'switchPromptHtml' => 'Remembered it? <a href="login.php">Sign in</a>',
+    'formVariant' => 'default',
+    'includeCropper' => false,
+]);
 ?>
 
-<style>
-    /* Premium Glassmorphism UI for Forgot Password */
-    :root {
-        --primary-blue: #2563EB;
-        --secondary-indigo: #4F46E5;
-        --glass-bg: rgba(255, 255, 255, 0.9);
-        --glass-border: rgba(255, 255, 255, 0.8);
-        --text-dark: #1e293b;
-        --text-muted: #64748b;
-    }
+<div class="cpt-stepper" aria-label="Password recovery progress">
+    <div class="cpt-step-item <?= !$show_otp_form && $success === '' ? 'is-active' : 'is-done' ?>">
+        <span class="cpt-step-num">1</span>
+        <span>Identify</span>
+    </div>
+    <span class="cpt-step-sep" aria-hidden="true"></span>
+    <div class="cpt-step-item <?= $show_otp_form ? 'is-active' : ($success !== '' ? 'is-done' : '') ?>">
+        <span class="cpt-step-num">2</span>
+        <span>Reset Password</span>
+    </div>
+</div>
 
-    .forgot-password-section {
-        min-height: calc(100vh - 80px);
-        background: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%);
-        display: flex;
-        justify-content: center;
-        align-items: center;
-        padding: 2rem 1rem;
-        position: relative;
-        overflow: hidden;
-    }
+<div class="cpt-form-header">
+    <h1 class="cpt-form-title">
+        <?= $show_otp_form ? 'Reset Password' : 'Forgot Password?' ?>
+    </h1>
+    <p class="cpt-form-subtitle">
+        <?= $show_otp_form
+            ? 'Enter the 6-digit verification code sent to your email and choose a new password.'
+            : 'Enter your registered email address and we will send you a 6-digit verification code.' ?>
+    </p>
+</div>
 
-    .bg-accent {
-        position: absolute;
-        width: 100%;
-        height: 100%;
-        top: 0;
-        left: 0;
-        background-image:
-            radial-gradient(circle at 80% 10%, rgba(37, 99, 235, 0.05) 0%, transparent 40%),
-            radial-gradient(circle at 20% 90%, rgba(79, 70, 229, 0.05) 0%, transparent 40%);
-        pointer-events: none;
-        z-index: 0;
-    }
+<?php if ($error !== ''): ?>
+    <div class="cpt-alert cpt-alert--error" role="alert">
+        <?= cpt_lucide_icon('alert-circle') ?>
+        <div><?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?></div>
+    </div>
+<?php endif; ?>
 
-    .forgot-password-container {
-        width: 100%;
-        max-width: 480px;
-        position: relative;
-        z-index: 1;
-    }
+<?php if ($otp_sent !== ''): ?>
+    <div class="cpt-alert cpt-alert--success" role="status">
+        <?= cpt_lucide_icon('check-circle-2') ?>
+        <div><?= htmlspecialchars($otp_sent, ENT_QUOTES, 'UTF-8') ?></div>
+    </div>
+<?php endif; ?>
 
-    .forgot-password-card {
-        background: var(--glass-bg);
-        backdrop-filter: blur(20px);
-        -webkit-backdrop-filter: blur(20px);
-        border: 1px solid var(--glass-border);
-        border-radius: 24px;
-        box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.08);
-        padding: 45px 40px;
-        overflow: hidden;
-    }
+<?php if ($success !== ''): ?>
+    <div class="cpt-alert cpt-alert--success" role="status">
+        <?= cpt_lucide_icon('check-circle-2') ?>
+        <div><?= htmlspecialchars($success, ENT_QUOTES, 'UTF-8') ?></div>
+    </div>
 
-    .forgot-password-header {
-        text-align: center;
-        margin-bottom: 35px;
-    }
+    <a href="login.php" class="cpt-btn-primary">
+        <span>Continue to Sign In</span>
+        <?= cpt_lucide_icon('arrow-right', 'cpt-btn-arrow') ?>
+    </a>
+<?php endif; ?>
 
-    .forgot-password-title {
-        font-size: 32px;
-        font-weight: 800;
-        color: var(--text-dark);
-        margin-bottom: 12px;
-        letter-spacing: -0.5px;
-        background: linear-gradient(135deg, var(--primary-blue), var(--secondary-indigo));
-        -webkit-background-clip: text;
-        -webkit-text-fill-color: transparent;
-    }
-
-    .forgot-password-subtitle {
-        color: var(--text-muted);
-        font-size: 15px;
-        line-height: 1.5;
-    }
-
-    .step-indicator {
-        display: flex;
-        justify-content: center;
-        margin-bottom: 35px;
-        gap: 60px;
-        position: relative;
-    }
-
-    .step-indicator::before {
-        content: '';
-        position: absolute;
-        top: 20px;
-        left: 20%;
-        right: 20%;
-        height: 2px;
-        background: #e2e8f0;
-        z-index: 0;
-    }
-
-    .step {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        z-index: 1;
-        position: relative;
-    }
-
-    .step-circle {
-        width: 42px;
-        height: 42px;
-        border-radius: 12px;
-        background: white;
-        border: 2px solid #e2e8f0;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-weight: 700;
-        color: var(--text-muted);
-        margin-bottom: 10px;
-        transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
-    }
-
-    .step.active .step-circle {
-        background: linear-gradient(135deg, var(--primary-blue), var(--secondary-indigo));
-        border-color: transparent;
-        color: white;
-        transform: scale(1.1);
-        box-shadow: 0 10px 15px -3px rgba(37, 99, 235, 0.3);
-    }
-
-    .step-label {
-        font-size: 12px;
-        color: var(--text-muted);
-        font-weight: 600;
-        text-transform: uppercase;
-        letter-spacing: 0.5px;
-    }
-
-    .step.active .step-label {
-        color: var(--primary-blue);
-    }
-
-    .form-group {
-        margin-bottom: 24px;
-        position: relative;
-    }
-
-    .form-label {
-        display: block;
-        margin-bottom: 8px;
-        font-weight: 600;
-        color: var(--text-dark);
-        font-size: 14px;
-        margin-left: 2px;
-    }
-
-    .form-control {
-        width: 100%;
-        padding: 14px 18px;
-        border: 1.5px solid #e2e8f0;
-        border-radius: 14px;
-        font-size: 16px;
-        transition: all 0.3s ease;
-        background: #f8fafc;
-        color: var(--text-dark);
-        box-sizing: border-box;
-    }
-
-    .form-control:focus {
-        outline: none;
-        border-color: var(--primary-blue);
-        background: white;
-        box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.1);
-    }
-
-    .password-field {
-        position: relative;
-    }
-
-    .toggle-password {
-        position: absolute;
-        right: 15px;
-        top: 50%;
-        transform: translateY(-50%);
-        background: none;
-        border: none;
-        color: var(--text-muted);
-        cursor: pointer;
-        padding: 5px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        transition: color 0.2s;
-    }
-
-    .toggle-password:hover {
-        color: var(--primary-blue);
-    }
-
-    .btn-primary {
-        width: 100%;
-        padding: 15px;
-        background: linear-gradient(135deg, var(--primary-blue) 0%, var(--secondary-indigo) 100%);
-        border: none;
-        border-radius: 14px;
-        color: white;
-        font-size: 16px;
-        font-weight: 700;
-        cursor: pointer;
-        transition: all 0.3s ease;
-        margin-top: 10px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 10px;
-    }
-
-    .btn-primary:hover {
-        transform: translateY(-2px);
-        box-shadow: 0 12px 20px -5px rgba(37, 99, 235, 0.4);
-    }
-
-    .btn-primary:active {
-        transform: translateY(0);
-    }
-
-    .btn-secondary {
-        width: 100%;
-        padding: 13px;
-        background: transparent;
-        border: 1.5px solid #e2e8f0;
-        border-radius: 14px;
-        color: var(--text-muted);
-        font-size: 15px;
-        font-weight: 600;
-        cursor: pointer;
-        transition: all 0.3s ease;
-        margin-top: 12px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 8px;
-    }
-
-    .btn-secondary:hover {
-        background: #f1f5f9;
-        border-color: #cbd5e1;
-        color: var(--text-dark);
-    }
-
-    .alert {
-        padding: 14px 18px;
-        border-radius: 12px;
-        margin-bottom: 24px;
-        font-size: 14px;
-        font-weight: 500;
-        display: flex;
-        align-items: center;
-        gap: 12px;
-        animation: slideDown 0.4s ease;
-    }
-
-    @keyframes slideDown {
-        from {
-            transform: translateY(-10px);
-            opacity: 0;
-        }
-
-        to {
-            transform: translateY(0);
-            opacity: 1;
-        }
-    }
-
-    .alert-success {
-        background-color: #f0fdf4;
-        border: 1px solid #bbfcce;
-        color: #166534;
-    }
-
-    .alert-danger {
-        background-color: #fef2f2;
-        border: 1px solid #fecaca;
-        color: #991b1b;
-    }
-
-    .resend-otp {
-        text-align: center;
-        margin-top: 20px;
-        font-size: 14px;
-        color: var(--text-muted);
-    }
-
-    .resend-otp a {
-        color: var(--primary-blue);
-        text-decoration: none;
-        font-weight: 700;
-        margin-left: 5px;
-    }
-
-    .resend-otp a:hover {
-        text-decoration: underline;
-    }
-
-    .back-to-login {
-        text-align: center;
-        margin-top: 30px;
-        padding-top: 25px;
-        border-top: 1px solid #f1f5f9;
-    }
-
-    .back-to-login a {
-        color: var(--text-muted);
-        text-decoration: none;
-        font-weight: 600;
-        font-size: 15px;
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        transition: all 0.2s;
-    }
-
-    .back-to-login a:hover {
-        color: var(--primary-blue);
-    }
-
-    /* Mobile adjustments */
-    @media (max-width: 480px) {
-        .forgot-password-card {
-            padding: 35px 25px;
-            border-radius: 20px;
-        }
-
-        .forgot-password-title {
-            font-size: 26px;
-        }
-    }
-</style>
-
-<!-- Forgot Password Section -->
-<section class="forgot-password-section">
-    <div class="bg-accent"></div>
-    <div class="forgot-password-container">
-        <div class="forgot-password-card shadow-2xl">
-            <!-- Step Indicator -->
-            <div class="step-indicator">
-                <div class="step <?php echo !$show_otp_form && empty($success) ? 'active' : ''; ?>">
-                    <div class="step-circle">1</div>
-                    <div class="step-label">Identify</div>
-                </div>
-                <div class="step <?php echo $show_otp_form ? 'active' : ''; ?>">
-                    <div class="step-circle">2</div>
-                    <div class="step-label">Reset</div>
-                </div>
+<?php if (!$show_otp_form && $success === ''): ?>
+    <!-- Step 1: Enter Email Form -->
+    <form id="emailForm" method="POST" action="" novalidate data-cpt-validate>
+        <div class="cpt-field">
+            <label for="email" class="cpt-label">
+                Email Address <span class="cpt-label-req" aria-hidden="true">*</span>
+            </label>
+            <div class="cpt-input-box">
+                <?= cpt_lucide_icon('mail', 'cpt-input-icon') ?>
+                <input
+                    type="email"
+                    class="cpt-input"
+                    id="email"
+                    name="email"
+                    value="<?= htmlspecialchars($email, ENT_QUOTES, 'UTF-8') ?>"
+                    placeholder="you@example.com"
+                    autocomplete="username"
+                    autocapitalize="none"
+                    autocorrect="off"
+                    spellcheck="false"
+                    enterkeyhint="done"
+                    required
+                    data-error="email-error"
+                    data-required-msg="Please enter your registered email address."
+                    data-invalid-msg="Please enter a valid email address.">
             </div>
-
-            <div class="forgot-password-header">
-                <h1 class="forgot-password-title">
-                    <?php echo $show_otp_form ? 'Reset Password' : 'Forgot Password?'; ?>
-                </h1>
-                <p class="forgot-password-subtitle">
-                    <?php echo $show_otp_form
-                        ? 'We\'ve sent a verification code to your email. Please enter it below to set your new password.'
-                        : 'No worries! Enter your registered email address and we\'ll send you instructions to reset your password.'; ?>
-                </p>
-            </div>
-
-            <!-- Error/Success Messages -->
-            <?php if ($error): ?>
-                <div class="alert alert-danger">
-                    <i class="fas fa-exclamation-triangle"></i>
-                    <span><?php echo $error; ?></span>
-                </div>
-            <?php endif; ?>
-
-            <?php if ($otp_sent): ?>
-                <div class="alert alert-success">
-                    <i class="fas fa-paper-plane"></i>
-                    <span><?php echo $otp_sent; ?></span>
-                </div>
-            <?php endif; ?>
-
-            <?php if ($success): ?>
-                <div class="alert alert-success">
-                    <i class="fas fa-check-circle"></i>
-                    <span><?php echo $success; ?></span>
-                </div>
-
-                <?php if (strpos($success, 'reset successfully') !== false): ?>
-                    <div class="text-center mt-6">
-                        <a href="login.php" class="btn-primary">
-                            <i class="fas fa-sign-in-alt"></i> Continue to Login
-                        </a>
-                    </div>
-                <?php endif; ?>
-            <?php endif; ?>
-
-            <!-- Step 1: Enter Email Form -->
-            <?php if (!$show_otp_form && empty($success)): ?>
-                <form id="emailForm" method="POST" action="">
-                    <div class="form-group">
-                        <label for="email" class="form-label">Email Address</label>
-                        <input type="email" class="form-control" id="email" name="email"
-                            value="<?php echo htmlspecialchars($email); ?>" required placeholder="e.g. name@example.com">
-                    </div>
-
-                    <button type="submit" name="send_otp" class="btn-primary">
-                        <span>Send Instructions</span>
-                        <i class="fas fa-arrow-right"></i>
-                    </button>
-                </form>
-            <?php endif; ?>
-
-            <!-- Step 2: OTP Verification and New Password Form -->
-            <?php if ($show_otp_form): ?>
-                <form id="resetForm" method="POST" action="">
-                    <input type="hidden" name="email" value="<?php echo htmlspecialchars($email); ?>">
-
-                    <!-- OTP Input -->
-                    <div class="form-group">
-                        <label for="otp" class="form-label">Verification Code (6-Digits)</label>
-                        <input type="text" class="form-control text-center" id="otp" name="otp" maxlength="6" required
-                            placeholder="· · · · · ·" pattern="[0-9]{6}"
-                            style="font-size: 24px; letter-spacing: 8px; font-weight: 700;">
-                        <div class="resend-otp">
-                            Didn't receive the code?
-                            <a href="#" onclick="resendOTP(); return false;">Resend Code</a>
-                        </div>
-                    </div>
-
-                    <!-- New Password -->
-                    <div class="form-group">
-                        <label for="new_password" class="form-label">New Password</label>
-                        <div class="password-field">
-                            <input type="password" class="form-control" id="new_password" name="new_password" required
-                                minlength="6" placeholder="Create a strong password">
-                            <button class="toggle-password" type="button" id="toggleNewPassword">
-                                <i class="fas fa-eye"></i>
-                            </button>
-                        </div>
-                    </div>
-
-                    <!-- Confirm Password -->
-                    <div class="form-group">
-                        <label for="confirm_password" class="form-label">Confirm New Password</label>
-                        <div class="password-field">
-                            <input type="password" class="form-control" id="confirm_password" name="confirm_password"
-                                required minlength="6" placeholder="Repeat your new password">
-                            <button class="toggle-password" type="button" id="toggleConfirmPassword">
-                                <i class="fas fa-eye"></i>
-                            </button>
-                        </div>
-                    </div>
-
-                    <!-- Password Match Indicator -->
-                    <div id="passwordMatch" style="margin-bottom: 20px;"></div>
-
-                    <button type="submit" name="verify_reset" class="btn-primary">
-                        <i class="fas fa-shield-alt"></i> Reset Password
-                    </button>
-
-                    <button type="button" class="btn-secondary" onclick="window.location.href='forgot_password.php'">
-                        <i class="fas fa-undo-alt"></i> Change Email
-                    </button>
-                </form>
-            <?php endif; ?>
-
-            <div class="back-to-login">
-                <a href="login.php">
-                    <i class="fas fa-long-arrow-alt-left"></i> Back to Login
-                </a>
+            <div id="email-error" class="cpt-field-error">
+                <?= cpt_lucide_icon('alert-circle') ?>
+                <span class="cpt-err-text"></span>
             </div>
         </div>
-    </div>
-</section>
 
+        <button type="submit" name="send_otp" value="1" class="cpt-btn-primary" data-loading-label="Sending Code...">
+            <progress class="cpt-btn-spinner" aria-label="Sending verification code"></progress>
+            <span class="cpt-btn-text">Reset Password</span>
+            <?= cpt_lucide_icon('arrow-right', 'cpt-btn-arrow') ?>
+        </button>
+    </form>
+<?php endif; ?>
 
-<script>
-    // Password visibility toggle
-    document.getElementById('toggleNewPassword')?.addEventListener('click', function () {
-        const passwordField = document.getElementById('new_password');
-        const icon = this.querySelector('i');
-        if (passwordField.type === 'password') {
-            passwordField.type = 'text';
-            icon.classList.remove('fa-eye');
-            icon.classList.add('fa-eye-slash');
-        } else {
-            passwordField.type = 'password';
-            icon.classList.remove('fa-eye-slash');
-            icon.classList.add('fa-eye');
-        }
-    });
+<?php if ($show_otp_form): ?>
+    <!-- Step 2: OTP Verification and New Password Form -->
+    <form id="resetForm" method="POST" action="" novalidate data-cpt-validate>
+        <input type="hidden" name="email" value="<?= htmlspecialchars($email, ENT_QUOTES, 'UTF-8') ?>">
 
-    document.getElementById('toggleConfirmPassword')?.addEventListener('click', function () {
-        const passwordField = document.getElementById('confirm_password');
-        const icon = this.querySelector('i');
-        if (passwordField.type === 'password') {
-            passwordField.type = 'text';
-            icon.classList.remove('fa-eye');
-            icon.classList.add('fa-eye-slash');
-        } else {
-            passwordField.type = 'password';
-            icon.classList.remove('fa-eye-slash');
-            icon.classList.add('fa-eye');
-        }
-    });
+        <div class="cpt-field">
+            <label for="otp" class="cpt-label">
+                Verification Code (6 Digits) <span class="cpt-label-req" aria-hidden="true">*</span>
+            </label>
+            <div class="cpt-input-box">
+                <?= cpt_lucide_icon('key-round', 'cpt-input-icon') ?>
+                <input
+                    type="text"
+                    class="cpt-input cpt-input--otp"
+                    id="otp"
+                    name="otp"
+                    maxlength="6"
+                    inputmode="numeric"
+                    autocomplete="one-time-code"
+                    pattern="[0-9]{6}"
+                    placeholder="000000"
+                    enterkeyhint="next"
+                    required
+                    data-error="otp-error"
+                    data-required-msg="Please enter the 6-digit verification code.">
+            </div>
+            <div id="otp-error" class="cpt-field-error">
+                <?= cpt_lucide_icon('alert-circle') ?>
+                <span class="cpt-err-text"></span>
+            </div>
+            <div class="cpt-resend-row">
+                <span>Didn't receive the code?</span>
+                <button type="button" id="resendOtpBtn" class="cpt-resend-btn">Resend Code</button>
+            </div>
+        </div>
 
-    // Password match checker
-    document.getElementById('new_password')?.addEventListener('input', checkPasswordMatch);
-    document.getElementById('confirm_password')?.addEventListener('input', checkPasswordMatch);
+        <div class="cpt-field">
+            <label for="new_password" class="cpt-label">
+                New Password <span class="cpt-label-req" aria-hidden="true">*</span>
+            </label>
+            <div class="cpt-input-box">
+                <?= cpt_lucide_icon('lock', 'cpt-input-icon') ?>
+                <input
+                    type="password"
+                    class="cpt-input cpt-input--password"
+                    id="new_password"
+                    name="new_password"
+                    placeholder="Min 6 characters"
+                    autocomplete="new-password"
+                    minlength="6"
+                    enterkeyhint="next"
+                    required
+                    aria-describedby="pwMinRule"
+                    data-error="new-password-error"
+                    data-required-msg="Please enter a new password.">
+                <button
+                    type="button"
+                    class="cpt-pw-toggle"
+                    data-target="new_password"
+                    aria-pressed="false"
+                    aria-label="Show new password">
+                    <?= cpt_lucide_icon('eye', 'icon-eye') ?>
+                    <?= cpt_lucide_icon('eye-off', 'icon-eye-off') ?>
+                </button>
+            </div>
+            <div id="new-password-error" class="cpt-field-error">
+                <?= cpt_lucide_icon('alert-circle') ?>
+                <span class="cpt-err-text"></span>
+            </div>
 
-    function checkPasswordMatch() {
-        const password = document.getElementById('new_password')?.value || '';
-        const confirmPassword = document.getElementById('confirm_password')?.value || '';
-        const matchDiv = document.getElementById('passwordMatch');
+            <div id="pwStrengthBox" class="cpt-pw-strength" data-level="0">
+                <div class="cpt-pw-bars" aria-hidden="true">
+                    <span class="cpt-pw-bar"></span>
+                    <span class="cpt-pw-bar"></span>
+                    <span class="cpt-pw-bar"></span>
+                    <span class="cpt-pw-bar"></span>
+                </div>
+                <div class="cpt-pw-meta">
+                    <span id="pwMinRule" class="cpt-pw-rule">
+                        <?= cpt_lucide_icon('check-circle-2') ?>
+                        <span>At least 6 characters required</span>
+                    </span>
+                    <span id="pwStrengthLabel" class="cpt-pw-label">Enter password</span>
+                </div>
+            </div>
+        </div>
 
-        if (!matchDiv) return;
+        <div class="cpt-field">
+            <label for="confirm_password" class="cpt-label">
+                Confirm New Password <span class="cpt-label-req" aria-hidden="true">*</span>
+            </label>
+            <div class="cpt-input-box">
+                <?= cpt_lucide_icon('lock', 'cpt-input-icon') ?>
+                <input
+                    type="password"
+                    class="cpt-input cpt-input--password"
+                    id="confirm_password"
+                    name="confirm_password"
+                    placeholder="Re-enter your new password"
+                    autocomplete="new-password"
+                    minlength="6"
+                    enterkeyhint="done"
+                    required
+                    data-error="confirm-password-error"
+                    data-required-msg="Please confirm your new password.">
+                <button
+                    type="button"
+                    class="cpt-pw-toggle"
+                    data-target="confirm_password"
+                    aria-pressed="false"
+                    aria-label="Show confirm password">
+                    <?= cpt_lucide_icon('eye', 'icon-eye') ?>
+                    <?= cpt_lucide_icon('eye-off', 'icon-eye-off') ?>
+                </button>
+            </div>
+            <div id="confirm-password-error" class="cpt-field-error">
+                <?= cpt_lucide_icon('alert-circle') ?>
+                <span class="cpt-err-text"></span>
+            </div>
+            <div id="pwMatchFeedback" class="cpt-pw-match" aria-live="polite"></div>
+        </div>
 
-        if (confirmPassword === '') {
-            matchDiv.innerHTML = '';
-            return;
-        }
+        <button type="submit" name="verify_reset" value="1" class="cpt-btn-primary" data-loading-label="Updating Password...">
+            <progress class="cpt-btn-spinner" aria-label="Updating password"></progress>
+            <span class="cpt-btn-text">Update Password</span>
+            <?= cpt_lucide_icon('arrow-right', 'cpt-btn-arrow') ?>
+        </button>
 
-        if (password === confirmPassword) {
-            matchDiv.innerHTML = '<div style="color: #059669; font-size: 14px; background: #d1fae5; padding: 8px 12px; border-radius: 6px; border: 1px solid #a7f3d0;"><i class="fas fa-check-circle me-2"></i>Passwords match</div>';
-        } else {
-            matchDiv.innerHTML = '<div style="color: #dc2626; font-size: 14px; background: #fee2e2; padding: 8px 12px; border-radius: 6px; border: 1px solid #fecaca;"><i class="fas fa-times-circle me-2"></i>Passwords do not match</div>';
-        }
-    }
+        <a href="forgot_password.php" class="cpt-btn-secondary">
+            <?= cpt_lucide_icon('arrow-left') ?>
+            <span>Use a Different Email</span>
+        </a>
+    </form>
+<?php endif; ?>
 
-    // OTP input validation
-    document.getElementById('otp')?.addEventListener('input', function (e) {
-        this.value = this.value.replace(/[^0-9]/g, '');
-    });
-
-    // Resend OTP function
-    function resendOTP() {
-        const email = document.querySelector('input[name="email"]').value;
-        const resendLink = event.target.closest('a');
-        const originalText = resendLink.innerHTML;
-
-        // Disable link and show loading
-        resendLink.style.pointerEvents = 'none';
-        resendLink.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Sending...';
-
-        // Send AJAX request to resend OTP
-        const formData = new FormData();
-        formData.append('email', email);
-        formData.append('resend_otp', '1');
-
-        fetch('forgot_password.php', {
-            method: 'POST',
-            body: formData
-        })
-            .then(response => response.text())
-            .then(data => {
-                // Extract alert message from response
-                const parser = new DOMParser();
-                const doc = parser.parseFromString(data, 'text/html');
-                const alert = doc.querySelector('.alert');
-
-                if (alert) {
-                    // Show message as toast
-                    showToast(alert.textContent.trim(), alert.classList.contains('alert-success') ? 'success' : 'error');
-                }
-            })
-            .catch(error => {
-                console.error('Error:', error);
-                showToast('Failed to resend OTP. Please try again.', 'error');
-            })
-            .finally(() => {
-                // Re-enable link after 30 seconds (reduced from 60)
-                setTimeout(() => {
-                    resendLink.style.pointerEvents = 'auto';
-                    resendLink.innerHTML = '<i class="fas fa-redo me-1"></i>Resend OTP';
-                }, 30000);
-
-                // Show countdown (reduced from 60 to 30 seconds)
-                let seconds = 30;
-                const interval = setInterval(() => {
-                    resendLink.innerHTML = `<i class="fas fa-clock me-1"></i>Resend (${seconds}s)`;
-                    seconds--;
-                    if (seconds < 0) {
-                        clearInterval(interval);
-                        resendLink.style.pointerEvents = 'auto';
-                        resendLink.innerHTML = '<i class="fas fa-redo me-1"></i>Resend OTP';
-                    }
-                }, 1000);
-            });
-    }
-
-    // Toast notification function
-    function showToast(message, type = 'info') {
-        const toast = document.createElement('div');
-        const bgColor = type === 'success' ? '#10B981' : '#EF4444';
-        const icon = type === 'success' ? 'check-circle' : 'exclamation-circle';
-
-        toast.style.cssText = `
-        position: fixed;
-        top: 20px;
-        right: 20px;
-        z-index: 9999;
-        background: ${bgColor};
-        color: white;
-        padding: 12px 20px;
-        border-radius: 8px;
-        box-shadow: 0 4px 12px rgba(0,0,0,0.15);
-        display: flex;
-        align-items: center;
-        animation: slideIn 0.3s ease;
-    `;
-
-        toast.innerHTML = `
-        <i class="fas fa-${icon} me-3"></i>
-        <span>${message}</span>
-    `;
-
-        document.body.appendChild(toast);
-
-        // Auto remove after 5 seconds
-        setTimeout(() => {
-            toast.style.animation = 'slideOut 0.3s ease';
-            setTimeout(() => toast.remove(), 300);
-        }, 5000);
-    }
-
-    // Add keyframes for animation
-    const style = document.createElement('style');
-    style.textContent = `
-    @keyframes slideIn {
-        from {
-            transform: translateX(100%);
-            opacity: 0;
-        }
-        to {
-            transform: translateX(0);
-            opacity: 1;
-        }
-    }
-    
-    @keyframes slideOut {
-        from {
-            transform: translateX(0);
-            opacity: 1;
-        }
-        to {
-            transform: translateX(100%);
-            opacity: 0;
-        }
-    }
-`;
-    document.head.appendChild(style);
-
-    // Form validation
-    document.getElementById('resetForm')?.addEventListener('submit', function (e) {
-        const otp = document.getElementById('otp').value;
-        const password = document.getElementById('new_password').value;
-        const confirmPassword = document.getElementById('confirm_password').value;
-
-        // OTP validation
-        if (!/^\d{6}$/.test(otp)) {
-            e.preventDefault();
-            showToast('Please enter a valid 6-digit OTP', 'error');
-            return false;
-        }
-
-        // Password validation
-        if (password.length < 6) {
-            e.preventDefault();
-            showToast('Password must be at least 6 characters', 'error');
-            return false;
-        }
-
-        if (password !== confirmPassword) {
-            e.preventDefault();
-            showToast('Passwords do not match', 'error');
-            return false;
-        }
-
-        return true;
-    });
-</script>
-
-<?php require_once '../includes/footer.php'; ?>
+<p class="cpt-form-footer-note">
+    <a href="login.php"><?= cpt_lucide_icon('arrow-left') ?> Back to Sign In</a>
+</p>
 
 <?php
+cpt_render_auth_end(false);
+
 /**
  * Send OTP email
  */
@@ -865,57 +449,45 @@ function sendOTPEmail($email, $name, $otp_code)
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <style>
-        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; line-height: 1.6; color: #374151; margin: 0; padding: 0; background-color: #f3f4f6; }
-        .container { max-width: 600px; margin: 20px auto; background: #ffffff; border-radius: 16px; overflow: hidden; box-shadow: 0 10px 25px rgba(0,0,0,0.05); }
-        .header { background: linear-gradient(135deg, #2563EB, #4F46E5); padding: 40px 20px; text-align: center; color: white; }
-        .logo { font-size: 32px; margin-bottom: 10px; }
-        .header h1 { margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -0.5px; }
-        .content { padding: 40px; }
-        .content h2 { color: #111827; margin-top: 0; font-size: 20px; font-weight: 600; }
-        .otp-container { background: #f9fafb; border: 2px dashed #e5e7eb; border-radius: 12px; padding: 30px; text-align: center; margin: 30px 0; }
-        .otp-code { font-family: 'Courier New', Courier, monospace; font-size: 36px; font-weight: 800; color: #2563EB; letter-spacing: 8px; margin: 0; }
-        .expiry-notice { font-size: 14px; color: #6B7280; margin-top: 10px; }
-        .security-box { background: #FFFBEB; border-left: 4px solid #F59E0B; padding: 20px; border-radius: 4px; margin: 30px 0; }
-        .security-box h3 { margin: 0 0 10px 0; font-size: 16px; color: #92400E; display: flex; align-items: center; }
-        .security-box p { margin: 0; font-size: 14px; color: #B45309; }
-        .footer { background: #F9FAFB; padding: 30px; text-align: center; color: #9CA3AF; font-size: 13px; border-top: 1px solid #F3F4F6; }
-        .footer p { margin: 5px 0; }
-        .social-links { margin-top: 20px; }
-        .social-links a { color: #2563EB; text-decoration: none; margin: 0 10px; font-weight: 600; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; line-height: 1.6; color: #1E293B; margin: 0; padding: 0; background-color: #F4F6F9; }
+        .container { max-width: 600px; margin: 20px auto; background: #ffffff; border-radius: 14px; overflow: hidden; border: 1px solid #E2E8F0; }
+        .header { background: linear-gradient(135deg, #0B1628 0%, #087F5B 100%); padding: 36px 24px; text-align: center; color: white; border-bottom: 3px solid #D4A843; }
+        .header h1 { margin: 0; font-size: 22px; font-weight: 800; letter-spacing: 0.5px; }
+        .content { padding: 36px; }
+        .content h2 { color: #0B1628; margin-top: 0; font-size: 19px; font-weight: 700; }
+        .otp-container { background: #F8FAFC; border: 2px dashed #CBD5E1; border-radius: 12px; padding: 26px; text-align: center; margin: 24px 0; }
+        .otp-code { font-family: 'Courier New', Courier, monospace; font-size: 36px; font-weight: 800; color: #087F5B; letter-spacing: 8px; margin: 0; }
+        .expiry-notice { font-size: 13px; color: #64748B; margin-top: 8px; }
+        .security-box { background: #FFFBEB; border-left: 4px solid #D4A843; padding: 16px 20px; border-radius: 6px; margin: 24px 0; }
+        .security-box h3 { margin: 0 0 6px 0; font-size: 15px; color: #92400E; }
+        .security-box p { margin: 0; font-size: 13px; color: #92400E; }
+        .footer { background: #F8FAFC; padding: 24px; text-align: center; color: #64748B; font-size: 12px; border-top: 1px solid #E2E8F0; }
+        .footer p { margin: 4px 0; }
     </style>
 </head>
 <body>
     <div class="container">
         <div class="header">
-            <div class="logo">🏏</div>
-            <h1>CPT Cricket Scorecard</h1>
-            <p style="margin: 5px 0 0; opacity: 0.9;">Secure Access Verification</p>
+            <h1>CPT LEAGUE</h1>
+            <p style="margin: 6px 0 0; opacity: 0.88; font-size: 13px;">Secure Account Verification</p>
         </div>
-        
         <div class="content">
             <h2>Hello {$safeName},</h2>
-            <p>We received a request to reset the password for your CPT Cricket Scorecard account. Use the code below to proceed:</p>
-            
+            <p>We received a request to reset the password for your CPT League account. Use the verification code below to proceed:</p>
             <div class="otp-container">
                 <div class="otp-code">{$safeOtp}</div>
                 <div class="expiry-notice">Valid for 10 minutes (until {$expiry_time})</div>
             </div>
-            
             <div class="security-box">
-                <h3>⚠️ Security Reminder</h3>
-                <p>Never share this code with anyone. CPT Support will never ask for your OTP or password via email or phone.</p>
+                <h3>Security Reminder</h3>
+                <p>Never share this code with anyone. CPT League support will never ask for your OTP or password.</p>
             </div>
-            
-            <p>If you didn't request a password reset, you can safely ignore this email. Your account remains secure.</p>
-            
-            <p style="margin-top: 30px;">Best regards,<br><strong>The CPT Team</strong></p>
+            <p>If you didn't request a password reset, you can safely ignore this email.</p>
+            <p style="margin-top: 24px;">Best regards,<br><strong>CPT League Team</strong></p>
         </div>
-        
         <div class="footer">
-            <p><strong>CPT Cricket Scorecard</strong></p>
-            <p>Track. Play. Celebrate.</p>
-            <p>&copy; {$current_year} CPT Cricket. All rights reserved.</p>
-            <p style="margin-top: 15px; font-size: 11px; opacity: 0.7;">This is an automated security notification. Please do not reply.</p>
+            <p><strong>CPT League</strong></p>
+            <p>&copy; {$current_year} CPT League. All rights reserved.</p>
         </div>
     </div>
 </body>
@@ -941,9 +513,7 @@ function sendPasswordResetConfirmation($email)
     require_once __DIR__ . '/../includes/mailer.php';
 
     $current_year = date('Y');
-    $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
-    $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
-    $loginUrl = htmlspecialchars("{$scheme}://{$host}/CPT_LEAGUE/login/login.php", ENT_QUOTES, 'UTF-8');
+    $loginUrl = htmlspecialchars(cpt_auth_base_url() . "login/login.php", ENT_QUOTES, 'UTF-8');
 
     $htmlBody = <<<HTML
 <!DOCTYPE html>
@@ -952,54 +522,44 @@ function sendPasswordResetConfirmation($email)
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <style>
-        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; line-height: 1.6; color: #374151; margin: 0; padding: 0; background-color: #f3f4f6; }
-        .container { max-width: 600px; margin: 20px auto; background: #ffffff; border-radius: 16px; overflow: hidden; box-shadow: 0 10px 25px rgba(0,0,0,0.05); }
-        .header { background: linear-gradient(135deg, #059669, #10B981); padding: 40px 20px; text-align: center; color: white; }
-        .logo { font-size: 32px; margin-bottom: 10px; }
-        .header h1 { margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -0.5px; }
-        .content { padding: 40px; text-align: center; }
-        .success-icon { font-size: 48px; color: #10B981; margin-bottom: 20px; }
-        .content h2 { color: #111827; margin-top: 0; font-size: 20px; font-weight: 600; }
-        .info-card { background: #f9fafb; border-radius: 12px; padding: 25px; text-align: left; margin: 30px 0; }
-        .info-card h3 { margin: 0 0 15px 0; font-size: 16px; color: #374151; border-bottom: 1px solid #e5e7eb; pb: 10px; }
-        .info-card ul { margin: 0; padding-left: 20px; color: #4B5563; font-size: 14px; }
-        .info-card li { margin-bottom: 8px; }
-        .btn { display: inline-block; background: #2563EB; color: white; padding: 14px 35px; text-decoration: none; border-radius: 8px; font-weight: 600; margin-top: 20px; transition: background 0.3s ease; }
-        .footer { background: #F9FAFB; padding: 30px; text-align: center; color: #9CA3AF; font-size: 13px; border-top: 1px solid #F3F4F6; }
-        .footer p { margin: 5px 0; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; line-height: 1.6; color: #1E293B; margin: 0; padding: 0; background-color: #F4F6F9; }
+        .container { max-width: 600px; margin: 20px auto; background: #ffffff; border-radius: 14px; overflow: hidden; border: 1px solid #E2E8F0; }
+        .header { background: linear-gradient(135deg, #0B1628 0%, #087F5B 100%); padding: 36px 24px; text-align: center; color: white; border-bottom: 3px solid #D4A843; }
+        .header h1 { margin: 0; font-size: 22px; font-weight: 800; }
+        .content { padding: 36px; text-align: center; }
+        .content h2 { color: #0B1628; margin-top: 0; font-size: 20px; font-weight: 700; }
+        .info-card { background: #F8FAFC; border-radius: 10px; padding: 20px 24px; text-align: left; margin: 24px 0; border: 1px solid #E2E8F0; }
+        .info-card h3 { margin: 0 0 10px 0; font-size: 15px; color: #0B1628; }
+        .info-card ul { margin: 0; padding-left: 20px; color: #475569; font-size: 14px; }
+        .info-card li { margin-bottom: 6px; }
+        .btn { display: inline-block; background: #087F5B; color: #ffffff !important; padding: 13px 30px; text-decoration: none; border-radius: 8px; font-weight: 700; margin-top: 16px; }
+        .footer { background: #F8FAFC; padding: 24px; text-align: center; color: #64748B; font-size: 12px; border-top: 1px solid #E2E8F0; }
+        .footer p { margin: 4px 0; }
     </style>
 </head>
 <body>
     <div class="container">
         <div class="header">
-            <div class="logo">🏏</div>
-            <h1>CPT Cricket Scorecard</h1>
-            <p style="margin: 5px 0 0; opacity: 0.9;">Password Successfully Reset</p>
+            <h1>CPT LEAGUE</h1>
+            <p style="margin: 6px 0 0; opacity: 0.88; font-size: 13px;">Password Successfully Reset</p>
         </div>
-        
         <div class="content">
-            <div class="success-icon">✅</div>
-            <h2>Password Reset Successful!</h2>
-            <p>Your account password has been updated. You can now log in using your new credentials.</p>
-            
-            <a href="{$loginUrl}" class="btn">Login to Account</a>
-            
+            <h2>Password Reset Successful</h2>
+            <p>Your CPT League account password has been updated. You can now sign in using your new credentials.</p>
+            <a href="{$loginUrl}" class="btn">Sign In to Account</a>
             <div class="info-card">
-                <h3>🔒 Security Tips</h3>
+                <h3>Security Tips</h3>
                 <ul>
                     <li>Do not share your password with anyone.</li>
-                    <li>Update your password if you suspect any unauthorized access.</li>
-                    <li>Use a unique password for this account.</li>
+                    <li>Update your password immediately if you suspect unauthorized access.</li>
+                    <li>Use a unique password for your CPT League account.</li>
                 </ul>
             </div>
-            
-            <p style="font-size: 14px; color: #6B7280;">If you did not perform this action, please contact our support team immediately.</p>
+            <p style="font-size: 13px; color: #64748B;">If you did not perform this action, please contact support immediately.</p>
         </div>
-        
         <div class="footer">
-            <p><strong>CPT Cricket Scorecard</strong></p>
-            <p>&copy; {$current_year} CPT Cricket. All rights reserved.</p>
-            <p style="margin-top: 15px; font-size: 11px; opacity: 0.7;">This is an automated confirmation. Please do not reply.</p>
+            <p><strong>CPT League</strong></p>
+            <p>&copy; {$current_year} CPT League. All rights reserved.</p>
         </div>
     </div>
 </body>
@@ -1014,41 +574,5 @@ HTML;
         'altBody' => "Your password has been successfully reset. If you did not make this change, please contact support immediately.",
         'context' => 'forgot_password_confirmation',
     ]);
-}
-
-// Handle AJAX resend OTP request
-if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['resend_otp'])) {
-    $email = mysqli_real_escape_string($conn, trim($_POST['email'] ?? ''));
-
-    if (!empty($email)) {
-        // Generate new OTP
-        $otp_code = str_pad(mt_rand(0, 999999), 6, '0', STR_PAD_LEFT);
-        $otp_expiry = date('Y-m-d H:i:s', strtotime('+10 minutes'));
-
-        $update_sql = "UPDATE users SET otp_code = ?, otp_expiry = ? WHERE email = ?";
-        $update_stmt = mysqli_prepare($conn, $update_sql);
-        mysqli_stmt_bind_param($update_stmt, "sss", $otp_code, $otp_expiry, $email);
-
-        if (mysqli_stmt_execute($update_stmt)) {
-            // Get user name for email
-            $name_sql = "SELECT name FROM users WHERE email = ?";
-            $name_stmt = mysqli_prepare($conn, $name_sql);
-            mysqli_stmt_bind_param($name_stmt, "s", $email);
-            mysqli_stmt_execute($name_stmt);
-            mysqli_stmt_bind_result($name_stmt, $user_name);
-            mysqli_stmt_fetch($name_stmt);
-            mysqli_stmt_close($name_stmt);
-
-            if (sendOTPEmail($email, $user_name, $otp_code)) {
-                echo '<div class="alert alert-success">New OTP has been sent to your email.</div>';
-            } else {
-                echo '<div class="alert alert-danger">Failed to send OTP. Please try again.</div>';
-            }
-        } else {
-            echo '<div class="alert alert-danger">Failed to generate new OTP. Please try again.</div>';
-        }
-        mysqli_stmt_close($update_stmt);
-    }
-    exit;
 }
 ?>
