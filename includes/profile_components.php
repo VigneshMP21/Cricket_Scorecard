@@ -1,13 +1,399 @@
 <?php
 // includes/profile_components.php
-// Shared design system tokens, avatar/logo resolvers, and reusable UI helpers for Admin & Player profiles.
+// Shared design system tokens, avatar/logo resolvers, Cloudinary/InfinityFree image replacement, and reusable UI helpers for Admin & Player profiles.
+
+if (file_exists(__DIR__ . '/../vendor/autoload.php')) {
+    require_once __DIR__ . '/../vendor/autoload.php';
+}
+
+function getProfileEnv(string $key, string $default = ''): string
+{
+    $value = $_ENV[$key] ?? $_SERVER[$key] ?? getenv($key);
+    if ($value === false || $value === null || $value === '') {
+        return $default;
+    }
+
+    return trim((string) $value);
+}
 
 function getProfileCloudName(): string
 {
-    return $_ENV['CLOUDINARY_CLOUD_NAME']
-        ?? $_SERVER['CLOUDINARY_CLOUD_NAME']
-        ?? getenv('CLOUDINARY_CLOUD_NAME')
-        ?: 'dffnuolqw';
+    $cfg = getProfileCloudinaryConfig();
+    return $cfg['cloud_name'] !== '' ? $cfg['cloud_name'] : 'dffnuolqw';
+}
+
+function getProfileCloudinaryConfig(): array
+{
+    $cloudName = getProfileEnv('CLOUDINARY_CLOUD_NAME');
+    $apiKey = getProfileEnv('CLOUDINARY_API_KEY');
+    $apiSecret = getProfileEnv('CLOUDINARY_API_SECRET');
+    $uploadPreset = getProfileEnv('CLOUDINARY_UPLOAD_PRESET');
+
+    $cloudinaryUrl = getProfileEnv('CLOUDINARY_URL');
+    if (($cloudName === '' || $apiKey === '' || $apiSecret === '') && $cloudinaryUrl !== '') {
+        $parsed = @parse_url($cloudinaryUrl);
+        if (is_array($parsed)) {
+            if ($cloudName === '' && !empty($parsed['host'])) {
+                $cloudName = (string) $parsed['host'];
+            }
+            if ($apiKey === '' && isset($parsed['user'])) {
+                $apiKey = rawurldecode((string) $parsed['user']);
+            }
+            if ($apiSecret === '' && isset($parsed['pass'])) {
+                $apiSecret = rawurldecode((string) $parsed['pass']);
+            }
+        }
+    }
+
+    return [
+        'cloud_name' => $cloudName,
+        'api_key' => $apiKey,
+        'api_secret' => $apiSecret,
+        'upload_preset' => $uploadPreset,
+    ];
+}
+
+function configureProfileCloudinary(): bool
+{
+    $cfg = getProfileCloudinaryConfig();
+    if ($cfg['cloud_name'] === '' || $cfg['api_key'] === '' || $cfg['api_secret'] === '') {
+        return false;
+    }
+    if (!class_exists('Cloudinary\\Configuration\\Configuration')) {
+        return false;
+    }
+
+    \Cloudinary\Configuration\Configuration::instance([
+        'cloud' => [
+            'cloud_name' => $cfg['cloud_name'],
+            'api_key' => $cfg['api_key'],
+            'api_secret' => $cfg['api_secret'],
+        ],
+        'url' => [
+            'secure' => true,
+        ],
+    ]);
+
+    return true;
+}
+
+function extractProfileCloudinaryPublicId(?string $url): ?string
+{
+    $url = trim((string) $url);
+    if ($url === '') {
+        return null;
+    }
+
+    if (!preg_match('#^https?://res\.cloudinary\.com/[^/]+/(?:image|video|raw)/upload/(.+)$#i', $url, $m)) {
+        return null;
+    }
+
+    $tail = strtok($m[1], '?');
+    $segments = array_values(array_filter(explode('/', (string) $tail), static fn($s) => $s !== ''));
+    if (empty($segments)) {
+        return null;
+    }
+
+    $versionIndex = null;
+    foreach ($segments as $i => $seg) {
+        if (preg_match('/^v\d+$/', $seg)) {
+            $versionIndex = $i;
+            break;
+        }
+    }
+
+    if ($versionIndex !== null) {
+        $segments = array_slice($segments, $versionIndex + 1);
+    } else {
+        while (count($segments) > 1 && str_contains($segments[0], ',')) {
+            array_shift($segments);
+        }
+    }
+
+    if (empty($segments)) {
+        return null;
+    }
+
+    $last = array_pop($segments);
+    $lastWithoutExt = preg_replace('/\.[a-z0-9]{1,8}$/i', '', $last);
+    if ($lastWithoutExt === '') {
+        return null;
+    }
+    $segments[] = $lastWithoutExt;
+
+    return rawurldecode(implode('/', $segments));
+}
+
+function uploadProfileImageToCloudinary(string $filePath, string $folder = 'users'): ?array
+{
+    if (!is_file($filePath)) {
+        return null;
+    }
+
+    $cfg = getProfileCloudinaryConfig();
+    if ($cfg['cloud_name'] === '') {
+        return null;
+    }
+
+    // 1. Try Cloudinary PHP SDK when signed credentials are configured
+    if (configureProfileCloudinary() && class_exists('Cloudinary\\Api\\Upload\\UploadApi')) {
+        try {
+            $options = ['folder' => $folder];
+            if ($cfg['upload_preset'] !== '') {
+                $options['upload_preset'] = $cfg['upload_preset'];
+            }
+            $uploadApi = new \Cloudinary\Api\Upload\UploadApi();
+            $result = $uploadApi->upload($filePath, $options);
+            if (!empty($result['secure_url'])) {
+                return [
+                    'url' => (string) $result['secure_url'],
+                    'public_id' => (string) ($result['public_id'] ?? extractProfileCloudinaryPublicId((string) $result['secure_url']) ?? ''),
+                ];
+            }
+        } catch (\Throwable $e) {
+            error_log('Cloudinary profile SDK upload failed, falling back to cURL: ' . $e->getMessage());
+        }
+    }
+
+    // 2. Fallback: direct cURL upload (signed if api_key/api_secret present, otherwise unsigned preset)
+    if (!function_exists('curl_init')) {
+        return null;
+    }
+
+    $postFields = ['file' => new \CURLFile($filePath)];
+    if ($cfg['api_key'] !== '' && $cfg['api_secret'] !== '') {
+        $timestamp = time();
+        $paramsToSign = [
+            'folder' => $folder,
+            'timestamp' => $timestamp,
+        ];
+        ksort($paramsToSign);
+        $pairs = [];
+        foreach ($paramsToSign as $k => $v) {
+            $pairs[] = $k . '=' . $v;
+        }
+        $signature = sha1(implode('&', $pairs) . $cfg['api_secret']);
+
+        $postFields['folder'] = $folder;
+        $postFields['timestamp'] = $timestamp;
+        $postFields['api_key'] = $cfg['api_key'];
+        $postFields['signature'] = $signature;
+    } elseif ($cfg['upload_preset'] !== '') {
+        $postFields['upload_preset'] = $cfg['upload_preset'];
+        $postFields['folder'] = $folder;
+    } else {
+        return null;
+    }
+
+    $ch = curl_init('https://api.cloudinary.com/v1_1/' . rawurlencode($cfg['cloud_name']) . '/image/upload');
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_POST => true,
+        CURLOPT_POSTFIELDS => $postFields,
+        CURLOPT_SSL_VERIFYPEER => false,
+        CURLOPT_TIMEOUT => 25,
+    ]);
+
+    $response = curl_exec($ch);
+    $curlErr = curl_error($ch);
+    $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+
+    if ($curlErr) {
+        error_log('Cloudinary profile cURL upload error: ' . $curlErr);
+        return null;
+    }
+
+    $decoded = json_decode((string) $response, true);
+    if ($httpCode >= 200 && $httpCode < 300 && !empty($decoded['secure_url'])) {
+        return [
+            'url' => (string) $decoded['secure_url'],
+            'public_id' => (string) ($decoded['public_id'] ?? extractProfileCloudinaryPublicId((string) $decoded['secure_url']) ?? ''),
+        ];
+    }
+
+    error_log('Cloudinary profile cURL upload HTTP ' . $httpCode . ': ' . substr((string) $response, 0, 250));
+    return null;
+}
+
+function destroyProfileCloudinaryAsset(?string $publicId): bool
+{
+    $publicId = trim((string) $publicId);
+    if ($publicId === '') {
+        return true;
+    }
+
+    $cfg = getProfileCloudinaryConfig();
+    if ($cfg['cloud_name'] === '' || $cfg['api_key'] === '' || $cfg['api_secret'] === '') {
+        return false;
+    }
+
+    if (configureProfileCloudinary() && class_exists('Cloudinary\\Api\\Upload\\UploadApi')) {
+        try {
+            $uploadApi = new \Cloudinary\Api\Upload\UploadApi();
+            $res = $uploadApi->destroy($publicId, [
+                'resource_type' => 'image',
+                'invalidate' => true,
+            ]);
+            $status = $res['result'] ?? '';
+            if (in_array($status, ['ok', 'not found'], true)) {
+                return true;
+            }
+        } catch (\Throwable $e) {
+            error_log('Cloudinary profile SDK destroy failed (' . $publicId . '): ' . $e->getMessage());
+        }
+    }
+
+    if (!function_exists('curl_init')) {
+        return false;
+    }
+
+    $timestamp = time();
+    $sigPayload = 'invalidate=true&public_id=' . $publicId . '&timestamp=' . $timestamp . $cfg['api_secret'];
+    $signature = sha1($sigPayload);
+
+    $ch = curl_init('https://api.cloudinary.com/v1_1/' . rawurlencode($cfg['cloud_name']) . '/image/destroy');
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_POST => true,
+        CURLOPT_POSTFIELDS => http_build_query([
+            'public_id' => $publicId,
+            'timestamp' => $timestamp,
+            'invalidate' => 'true',
+            'api_key' => $cfg['api_key'],
+            'signature' => $signature,
+        ]),
+        CURLOPT_SSL_VERIFYPEER => false,
+        CURLOPT_TIMEOUT => 25,
+    ]);
+
+    $response = curl_exec($ch);
+    $curlErr = curl_error($ch);
+    $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+
+    if ($curlErr) {
+        error_log('Cloudinary profile cURL destroy error (' . $publicId . '): ' . $curlErr);
+        return false;
+    }
+
+    $decoded = json_decode((string) $response, true);
+    $result = is_array($decoded) ? ($decoded['result'] ?? '') : '';
+    if ($httpCode >= 200 && $httpCode < 300 && in_array($result, ['ok', 'not found'], true)) {
+        return true;
+    }
+
+    error_log('Cloudinary profile cURL destroy HTTP ' . $httpCode . ' (' . $publicId . '): ' . substr((string) $response, 0, 250));
+    return false;
+}
+
+function handleProfileImageUpload(array $file, string $prefix = 'user_'): array
+{
+    $allowed = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
+    $filename = (string) ($file['name'] ?? '');
+    $ext = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
+
+    if (!in_array($ext, $allowed, true)) {
+        return [
+            'ok' => false,
+            'error' => 'Invalid image format. Only JPG, PNG, GIF, and WEBP are allowed.',
+        ];
+    }
+
+    if ((int) ($file['size'] ?? 0) > 8 * 1024 * 1024) {
+        return [
+            'ok' => false,
+            'error' => 'Profile image must be 8MB or smaller.',
+        ];
+    }
+
+    $newname = uniqid($prefix, true) . '.' . $ext;
+    $uploadDir = __DIR__ . '/../uploads/users/';
+    $destination = $uploadDir . $newname;
+
+    if (!is_dir($uploadDir) && !mkdir($uploadDir, 0755, true)) {
+        return [
+            'ok' => false,
+            'error' => 'Failed to create upload directory.',
+        ];
+    }
+
+    if (!move_uploaded_file((string) ($file['tmp_name'] ?? ''), $destination)) {
+        return [
+            'ok' => false,
+            'error' => 'Failed to save uploaded profile image.',
+        ];
+    }
+
+    $cloudRes = uploadProfileImageToCloudinary($destination, 'users');
+
+    return [
+        'ok' => true,
+        'profile_image' => $newname,
+        'profile_image_url' => $cloudRes['url'] ?? null,
+        'cloudinary_public_id' => $cloudRes['public_id'] ?? null,
+        'local_path' => $destination,
+        'error' => '',
+    ];
+}
+
+function deletePreviousProfileImages(array $oldUser, ?string $newFilename = null, ?string $newCloudPublicId = null, ?string $newCloudUrl = null): void
+{
+    $uploadDir = __DIR__ . '/../uploads/users/';
+    $oldLocal = trim((string) ($oldUser['profile_image'] ?? ''));
+
+    // 1. Delete previous file in InfinityFree uploads/users/
+    if ($oldLocal !== '' && !preg_match('/^https?:\/\//i', $oldLocal)) {
+        $candidates = array_unique([
+            basename($oldLocal),
+            ltrim($oldLocal, '/\\'),
+        ]);
+        foreach ($candidates as $relName) {
+            if ($relName === '' || $relName === $newFilename) {
+                continue;
+            }
+            $fullPath = $uploadDir . $relName;
+            if (is_file($fullPath)) {
+                @unlink($fullPath);
+            }
+        }
+    }
+
+    // 2. Delete previous asset in Cloudinary
+    $newPublicIdResolved = trim((string) ($newCloudPublicId ?: extractProfileCloudinaryPublicId($newCloudUrl)));
+    $oldPublicIds = array_filter([
+        trim((string) ($oldUser['profile_image_public_id'] ?? '')),
+        extractProfileCloudinaryPublicId($oldUser['profile_image_url'] ?? null),
+        extractProfileCloudinaryPublicId($oldLocal),
+    ]);
+
+    if ($oldLocal !== '' && !preg_match('/^https?:\/\//i', $oldLocal) && str_contains($oldLocal, '/')) {
+        $stripped = preg_replace('/\.[a-z0-9]{1,8}$/i', '', ltrim($oldLocal, '/'));
+        if ($stripped !== '') {
+            $oldPublicIds[] = $stripped;
+        }
+    }
+
+    foreach (array_unique($oldPublicIds) as $pid) {
+        if ($pid === '' || $pid === $newPublicIdResolved) {
+            continue;
+        }
+        destroyProfileCloudinaryAsset($pid);
+    }
+}
+
+function cleanupFailedProfileUpload(?array $uploadResult): void
+{
+    if (!$uploadResult || empty($uploadResult['ok'])) {
+        return;
+    }
+
+    if (!empty($uploadResult['local_path']) && is_file($uploadResult['local_path'])) {
+        @unlink($uploadResult['local_path']);
+    }
+    if (!empty($uploadResult['cloudinary_public_id'])) {
+        destroyProfileCloudinaryAsset((string) $uploadResult['cloudinary_public_id']);
+    }
 }
 
 function resolveCpAvatarUrl(?string $profileImage, ?string $profileImageUrl, string $fallbackAsset, string $cloudName): string

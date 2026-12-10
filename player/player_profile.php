@@ -33,6 +33,9 @@ try {
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $user) {
+    $previousUser = $user;
+    $uploadResult = null;
+
     try {
         $update_data = [];
 
@@ -74,32 +77,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $user) {
             $update_data['bio'] = trim($_POST['bio']);
         }
 
-        // Handle profile image upload
-        if (isset($_FILES['profile_image']) && $_FILES['profile_image']['error'] === 0) {
-            $allowed = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
-            $filename = $_FILES['profile_image']['name'];
-            $ext = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
-
-            if (in_array($ext, $allowed, true)) {
-                $newname = uniqid('player_', true) . '.' . $ext;
-                $uploadDir = __DIR__ . '/../uploads/users/';
-                $destination = $uploadDir . $newname;
-
-                if (!is_dir($uploadDir)) {
-                    mkdir($uploadDir, 0755, true);
-                }
-
-                if (move_uploaded_file($_FILES['profile_image']['tmp_name'], $destination)) {
-                    if (!empty($user['profile_image']) && file_exists($uploadDir . $user['profile_image'])) {
-                        @unlink($uploadDir . $user['profile_image']);
-                    }
-                    $update_data['profile_image'] = $newname;
-                    $_SESSION['profile_image'] = $newname;
-                } else {
-                    $errors[] = "Failed to upload profile image.";
-                }
+        // Handle profile image upload (InfinityFree + Cloudinary replacement)
+        if (empty($errors) && isset($_FILES['profile_image']) && $_FILES['profile_image']['error'] === 0) {
+            $uploadResult = handleProfileImageUpload($_FILES['profile_image'], 'player_');
+            if (!$uploadResult['ok']) {
+                $errors[] = $uploadResult['error'];
             } else {
-                $errors[] = "Invalid image format. Only JPG, PNG, GIF, and WEBP are allowed.";
+                $update_data['profile_image'] = $uploadResult['profile_image'];
+                $update_data['profile_image_url'] = $uploadResult['profile_image_url'];
             }
         }
 
@@ -116,13 +101,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $user) {
             $stmt = $pdo->prepare("UPDATE users SET " . implode(', ', $set_parts) . " WHERE id = ?");
             $stmt->execute($params);
 
+            if ($uploadResult && !empty($uploadResult['ok'])) {
+                $_SESSION['profile_image'] = $uploadResult['profile_image'];
+                deletePreviousProfileImages(
+                    $previousUser,
+                    $uploadResult['profile_image'],
+                    $uploadResult['cloudinary_public_id'],
+                    $uploadResult['profile_image_url']
+                );
+            }
+
             $success = "Player profile updated successfully.";
 
             $stmt = $pdo->prepare("SELECT * FROM users WHERE id = ?");
             $stmt->execute([$user_id]);
             $user = $stmt->fetch(PDO::FETCH_ASSOC);
+        } elseif (!empty($errors)) {
+            cleanupFailedProfileUpload($uploadResult);
         }
     } catch (PDOException $e) {
+        cleanupFailedProfileUpload($uploadResult);
         error_log("Player Profile Update Error: " . $e->getMessage());
         $errors[] = "Database error occurred while updating profile.";
     }
