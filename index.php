@@ -1,16 +1,25 @@
 <?php
 // index.php
-// Home page of CPT League
+// Official CPT League interactive 3D landing page
 
-require_once 'CPT_LEAGUE/includes/db.php';
+$cptPrefix = is_dir(__DIR__ . '/CPT_LEAGUE/includes') ? 'CPT_LEAGUE/' : '';
 
-// Redirect if already logged in (via session or auto-login)
+require_once $cptPrefix . 'includes/db.php';
+require_once $cptPrefix . 'includes/landing_data.php';
+require_once $cptPrefix . 'includes/landing_components.php';
+
+// Redirect if already logged in (via session or Remember Me auto-login)
 if (isset($_SESSION['user_id'])) {
-    $base_url = "http://" . $_SERVER['HTTP_HOST'] . "/CPT_LEAGUE/";
-    $role = $_SESSION['role'];
-    if ($role == 'admin') {
+    $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+        || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https')
+        || (isset($_SERVER['SERVER_PORT']) && (int) $_SERVER['SERVER_PORT'] === 443);
+    $scheme = $isHttps ? 'https' : 'http';
+    $base_url = $scheme . "://" . ($_SERVER['HTTP_HOST'] ?? 'localhost') . "/CPT_LEAGUE/";
+    $role = $_SESSION['role'] ?? '';
+
+    if ($role === 'admin') {
         header("Location: " . $base_url . "admin/admin_dashboard.php");
-    } elseif ($role == 'player') {
+    } elseif ($role === 'player') {
         header("Location: " . $base_url . "player/player_dashboard.php");
     } else {
         header("Location: " . $base_url . "audience/audience_dashboard.php");
@@ -18,112 +27,89 @@ if (isset($_SESSION['user_id'])) {
     exit();
 }
 
-require_once 'CPT_LEAGUE/includes/header.php';
+$landingData = cpt_fetch_landing_data($pdo, $cptPrefix);
+$sectionFlags = [
+    'teams' => !empty($landingData['teams']),
+    'players' => !empty($landingData['players']),
+    'tournaments' => !empty($landingData['tournaments']),
+];
 ?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CPT League — Official Cricket League &amp; Live Match Portal</title>
+    <meta name="description" content="Follow live cricket scores, explore CPT League tournaments, teams, and player profiles, or register to step onto the field.">
 
-<!-- Hero Section -->
-<section class="hero-section">
-    <div class="hero-overlay">
-        <div class="container">
-            <div class="hero-content text-center">
-                <h1 class="display-4 fw-bold mb-4">Welcome to CPT League</h1>
-                <p class="lead mb-5">Track live scores, player statistics, and match details of your CPT League matches
-                    in real-time!</p>
+    <!-- Open Graph Metadata -->
+    <meta property="og:title" content="CPT League — Where Cricket Comes Alive">
+    <meta property="og:description" content="Experience every match, follow live scores, discover talented players, and be part of the CPT League cricket journey.">
+    <meta property="og:type" content="website">
+    <meta property="og:image" content="<?= cpt_e($cptPrefix . 'assets/images/logo.jpg') ?>">
 
-                <!-- Action Buttons -->
-                <div class="hero-buttons d-none d-md-block">
-                    <div class="row g-4 justify-content-center">
-                        <!-- Login -->
-                        <div class="col-12 col-md-4">
-                            <div class="hero-card card-hover">
-                                <div class="hero-icon">
-                                    <i class="fas fa-sign-in-alt"></i>
-                                </div>
-                                <h3>Login</h3>
-                                <p>Access your dashboard to manage matches, teams, and statistics</p>
-                                <a href="CPT_LEAGUE/login/login.php" class="btn btn-primary btn-lg w-100">
-                                    <i class="fas fa-sign-in-alt me-2"></i>Login
-                                </a>
-                            </div>
-                        </div>
+    <link rel="shortcut icon" href="<?= cpt_e($cptPrefix . 'assets/images/logo.jpg') ?>" type="image/x-icon">
+    <link rel="icon" type="image/x-icon" href="<?= cpt_e($cptPrefix . 'assets/images/logo.jpg') ?>">
 
-                        <!-- Player Register -->
-                        <div class="col-12 col-md-4">
-                            <div class="hero-card card-hover">
-                                <div class="hero-icon">
-                                    <i class="fas fa-user-plus"></i>
-                                </div>
-                                <h3>Player Register</h3>
-                                <p>Create a new player account to start tracking your CPT League matches</p>
-                                <a href="CPT_LEAGUE/login/register.php" class="btn btn-success btn-lg w-100">
-                                    <i class="fas fa-user-plus me-2"></i>Player Register
-                                </a>
-                            </div>
-                        </div>
+    <!-- Fonts: Barlow Condensed (Sports Headlines) + Inter & Plus Jakarta Sans -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
 
-                        <!-- Audience Login -->
-                        <div class="col-12 col-md-4">
-                            <div class="hero-card card-hover">
-                                <div class="hero-icon">
-                                    <i class="fas fa-users"></i>
-                                </div>
-                                <h3>Audience Login</h3>
-                                <p>Watch live matches and follow scores without creating an account</p>
-                                <a href="CPT_LEAGUE/audience/audience_dashboard.php" class="btn btn-info btn-lg w-100">
-                                    <i class="fas fa-eye me-2"></i>Watch Live
-                                </a>
-                            </div>
-                        </div>
-                    </div>
-                </div>
+    <!-- Preload full-bleed hero stadium & athlete cutout -->
+    <link rel="preload" as="image" href="<?= cpt_e($cptPrefix . 'assets/images/hero-stadium-night.webp') ?>" type="image/webp" fetchpriority="high">
+    <link rel="preload" as="image" href="<?= cpt_e($cptPrefix . 'assets/images/hero-batsman.webp') ?>" type="image/webp" fetchpriority="high">
 
-                <!-- Action Buttons (Mobile) -->
-                <div class="mobile-actions d-flex flex-column align-items-center gap-3 d-md-none mt-4 w-100">
-                    <a href="CPT_LEAGUE/login/login.php" class="btn btn-primary btn-lg py-3 shadow-sm w-75">
-                        <i class="fas fa-sign-in-alt me-2"></i>Login
-                    </a>
-                    <a href="CPT_LEAGUE/login/register.php" class="btn btn-success btn-lg py-3 shadow-sm w-75">
-                        <i class="fas fa-user-plus me-2"></i>Player Registration
-                    </a>
-                    <a href="CPT_LEAGUE/audience/audience_dashboard.php"
-                        class="btn btn-info btn-lg py-3 shadow-sm text-white w-75">
-                        <i class="fas fa-eye me-2"></i>Watch Live
-                    </a>
-                </div>
+    <!-- Landing Page Design System -->
+    <link rel="stylesheet" href="<?= cpt_e($cptPrefix . 'assets/css/landing.css?v=20261211') ?>">
+</head>
+<body class="cpt-landing-body" data-live-api="<?= cpt_e($cptPrefix . 'includes/landing_live_matches.php?prefix=' . rawurlencode($cptPrefix)) ?>">
+    <a href="#main-content" class="cpt-skip-link cpt-sr-only">Skip to main content</a>
+    <div id="scrollSentinel" class="cpt-scroll-sentinel" aria-hidden="true"></div>
 
-                <!-- Quick Stats -->
-                <div class="hero-stats mt-5">
-                    <div class="row g-4 justify-content-center">
-                        <?php
-                        // Fetch counts
-                        $stats = [
-                            'matches' => $pdo->query("SELECT COUNT(*) FROM matches")->fetchColumn(),
-                            'teams' => $pdo->query("SELECT COUNT(*) FROM teams")->fetchColumn(),
-                            'players' => $pdo->query("SELECT COUNT(*) FROM users WHERE role='player'")->fetchColumn(),
-                            'tournaments' => $pdo->query("SELECT COUNT(*) FROM tournaments")->fetchColumn()
-                        ];
+    <?php cpt_render_landing_nav($cptPrefix, $sectionFlags); ?>
 
-                        $statItems = [
-                            ['icon' => 'fa-trophy', 'count' => $stats['tournaments'], 'label' => 'Tournaments'],
-                            ['icon' => 'fa-users', 'count' => $stats['teams'], 'label' => 'Teams'],
-                            ['icon' => 'fa-user-friends', 'count' => $stats['players'], 'label' => 'Players'],
-                            ['icon' => 'fa-baseball-ball', 'count' => $stats['matches'], 'label' => 'Matches']
-                        ];
+    <main id="main-content">
+        <?php
+        cpt_render_landing_hero($cptPrefix, $landingData['stats']);
+        cpt_render_live_match_centre($landingData['matches'], $cptPrefix);
+        cpt_render_teams_section($landingData['teams'], $cptPrefix);
+        cpt_render_players_section($landingData['players'], $cptPrefix);
+        cpt_render_tournaments_section($landingData['tournaments'], $cptPrefix);
+        cpt_render_journey_section($cptPrefix);
+        cpt_render_final_cta($cptPrefix);
+        cpt_render_contact_section($cptPrefix);
+        ?>
+    </main>
 
-                        foreach ($statItems as $item): ?>
-                            <div class="col-6 col-md-3">
-                                <div class="stat-card">
-                                    <i class="fas <?= $item['icon'] ?>"></i>
-                                    <h3><?= $item['count'] ?></h3>
-                                    <p><?= $item['label'] ?></p>
-                                </div>
-                            </div>
-                        <?php endforeach; ?>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-</section>
+    <?php cpt_render_landing_footer($cptPrefix, $sectionFlags); ?>
 
-<?php require_once 'CPT_LEAGUE/includes/footer.php'; ?>
+    <!-- GSAP + ScrollTrigger (deferred; page remains fully functional if unavailable) -->
+    <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
+
+    <!-- Core Landing Interactions -->
+    <script defer src="<?= cpt_e($cptPrefix . 'assets/js/landing.js?v=20261211') ?>"></script>
+
+    <!-- Three.js Interactive 3D Cricket Environment & Trophy -->
+    <script type="module" src="<?= cpt_e($cptPrefix . 'assets/js/landing-3d.js?v=20261211') ?>"></script>
+
+    <!-- Android WebView OneSignal Player ID Sync -->
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            if (typeof Android !== 'undefined' && typeof Android.getPlayerId === 'function') {
+                const pid = Android.getPlayerId();
+                if (pid && pid.length > 0) {
+                    setTimeout(function () {
+                        fetch('//' + window.location.host + '/CPT_LEAGUE/save_player_id.php', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ player_id: pid })
+                        }).catch(function () {});
+                    }, 1000);
+                }
+            }
+        });
+    </script>
+</body>
+</html>
