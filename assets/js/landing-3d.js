@@ -1,8 +1,11 @@
 /*
- * CPT League - Full-Bleed Cinematic Hero 3D Cricket Ball Choreography & Trophy Scene
- * Combines physically-based 3D leather cricket ball + raised stitched seam +
- * shot-drive entrance timeline (0-2.8s, runs once) + mouse parallax + scroll transition.
- * Gracefully degrades when WebGL is unavailable or prefers-reduced-motion is active.
+ * CPT League - Interactive 3D Cricket Ball Choreography & 2D Canvas Fallback
+ * - Desktop (>= 992px): Realistic pitch delivery -> bounce -> bat contact ->
+ *   forward cover-drive rebound with tapered crimson-gold curved motion ribbon.
+ * - Mobile/Tablet (< 992px): Restrained rotating 3D crimson cricket ball poised in
+ *   the upper stadium showcase beside the batsman's bat.
+ * - Automatic 2D Canvas fallback if Three.js CDN or WebGL is unavailable,
+ *   plus clean static ball frame when prefers-reduced-motion is active.
  */
 
 const THREE_CDN = 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
@@ -32,21 +35,20 @@ function createLeatherTextures(THREE) {
   const bCtx = bumpCanvas.getContext('2d');
 
   const grad = cCtx.createRadialGradient(size * 0.38, size * 0.32, 14, size * 0.5, size * 0.5, size * 0.78);
-  grad.addColorStop(0, '#B51F2C');
-  grad.addColorStop(0.55, '#85101A');
-  grad.addColorStop(1, '#4E070D');
+  grad.addColorStop(0, '#C42231');
+  grad.addColorStop(0.55, '#8E111D');
+  grad.addColorStop(1, '#52080E');
   cCtx.fillStyle = grad;
   cCtx.fillRect(0, 0, size, size);
 
   bCtx.fillStyle = '#808080';
   bCtx.fillRect(0, 0, size, size);
 
-  // Subtle natural leather grain + match scuffs
-  for (let i = 0; i < 2800; i += 1) {
+  for (let i = 0; i < 2000; i += 1) {
     const x = Math.random() * size;
     const y = Math.random() * size;
-    const r = 0.55 + Math.random() * 1.35;
-    cCtx.fillStyle = Math.random() > 0.48 ? 'rgba(255,215,215,0.05)' : 'rgba(22,0,0,0.095)';
+    const r = 0.55 + Math.random() * 1.3;
+    cCtx.fillStyle = Math.random() > 0.48 ? 'rgba(255,220,220,0.05)' : 'rgba(20,0,0,0.09)';
     cCtx.beginPath();
     cCtx.arc(x, y, r, 0, Math.PI * 2);
     cCtx.fill();
@@ -58,58 +60,56 @@ function createLeatherTextures(THREE) {
     bCtx.fill();
   }
 
-  // Subtle realistic grass/pitch scuff marks
-  cCtx.strokeStyle = 'rgba(218, 195, 145, 0.08)';
-  cCtx.lineWidth = 1.4;
-  for (let s = 0; s < 14; s += 1) {
-    const sx = Math.random() * size;
-    const sy = Math.random() * size;
-    cCtx.beginPath();
-    cCtx.moveTo(sx, sy);
-    cCtx.lineTo(sx + (Math.random() - 0.5) * 26, sy + (Math.random() - 0.5) * 14);
-    cCtx.stroke();
-  }
-
   const colorTex = new THREE.CanvasTexture(colorCanvas);
   colorTex.colorSpace = THREE.SRGBColorSpace;
   const bumpTex = new THREE.CanvasTexture(bumpCanvas);
-
   return { colorTex, bumpTex };
+}
+
+function createDustTexture(THREE) {
+  const size = 64;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const grad = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  grad.addColorStop(0, 'rgba(255, 255, 255, 1)');
+  grad.addColorStop(0.45, 'rgba(255, 232, 175, 0.65)');
+  grad.addColorStop(1, 'rgba(255, 232, 175, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
 }
 
 function buildCricketBall(THREE) {
   const group = new THREE.Group();
   const { colorTex, bumpTex } = createLeatherTextures(THREE);
 
-  const sphereGeo = new THREE.SphereGeometry(0.46, 52, 52);
-  const leatherMat = new THREE.MeshPhysicalMaterial({
-    map: colorTex,
-    bumpMap: bumpTex,
-    bumpScale: 0.016,
-    roughness: 0.28,
-    metalness: 0.06,
-    clearcoat: 0.54,
-    clearcoatRoughness: 0.2,
-  });
-  const sphere = new THREE.Mesh(sphereGeo, leatherMat);
+  // Fast MeshStandardMaterial avoids slow first-frame clearcoat shader compile stalls
+  const sphere = new THREE.Mesh(
+    new THREE.SphereGeometry(0.32, 44, 44),
+    new THREE.MeshStandardMaterial({
+      map: colorTex,
+      bumpMap: bumpTex,
+      bumpScale: 0.015,
+      roughness: 0.24,
+      metalness: 0.14,
+    })
+  );
   group.add(sphere);
 
-  // Raised center seam ridge
   const seamBand = new THREE.Mesh(
-    new THREE.TorusGeometry(0.456, 0.015, 12, 64),
-    new THREE.MeshStandardMaterial({ color: 0x5c0a12, roughness: 0.62 })
+    new THREE.TorusGeometry(0.317, 0.011, 10, 56),
+    new THREE.MeshStandardMaterial({ color: 0x5c0a12, roughness: 0.6 })
   );
   group.add(seamBand);
 
-  // Twin rows of flush cream cotton seam stitches
-  const stitchGeo = new THREE.CapsuleGeometry(0.0065, 0.025, 4, 8);
-  const stitchMat = new THREE.MeshStandardMaterial({
-    color: 0xf4efe6,
-    roughness: 0.52,
-    metalness: 0.04,
-  });
+  const stitchGeo = new THREE.CapsuleGeometry(0.0048, 0.018, 4, 8);
+  const stitchMat = new THREE.MeshStandardMaterial({ color: 0xf4efe6, roughness: 0.48 });
 
-  const stitchCount = 36;
+  const stitchCount = 34;
   const tangent = new THREE.Vector3();
   const normal = new THREE.Vector3();
   const binormal = new THREE.Vector3(0, 0, 1);
@@ -120,9 +120,9 @@ function buildCricketBall(THREE) {
     normal.set(Math.cos(theta), Math.sin(theta), 0).normalize();
     tangent.crossVectors(binormal, normal).normalize();
 
-    [-0.023, 0.023].forEach((offsetZ, rowIdx) => {
+    [-0.016, 0.016].forEach((offsetZ, rowIdx) => {
       const stitch = new THREE.Mesh(stitchGeo, stitchMat);
-      const radius = 0.457;
+      const radius = 0.318;
       stitch.position.set(normal.x * radius, normal.y * radius, offsetZ);
       const q = new THREE.Quaternion().setFromUnitVectors(upAxis, tangent);
       stitch.quaternion.copy(q);
@@ -135,35 +135,17 @@ function buildCricketBall(THREE) {
   return group;
 }
 
-function createDustTexture(THREE) {
-  const size = 64;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  const grad = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-  grad.addColorStop(0, 'rgba(255, 255, 255, 1)');
-  grad.addColorStop(0.4, 'rgba(255, 240, 195, 0.65)');
-  grad.addColorStop(1, 'rgba(255, 240, 195, 0)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, size, size);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
 function buildMotionTrail(THREE, dustTex) {
-  // Fine aerodynamic streak particles rather than flat solid rings
   const streakCount = 48;
   const geo = new THREE.BufferGeometry();
   const positions = new Float32Array(streakCount * 3);
   for (let i = 0; i < streakCount; i += 1) {
-    const t = i / streakCount;
-    const spread = 0.09 * (1 - t * 0.45);
+    const u = i / streakCount;
+    const spread = 0.09 * (1 - u * 0.45);
     const angle = Math.random() * Math.PI * 2;
     positions[i * 3] = Math.cos(angle) * spread;
     positions[i * 3 + 1] = Math.sin(angle) * spread;
-    positions[i * 3 + 2] = -0.22 - t * 1.95;
+    positions[i * 3 + 2] = -0.22 - u * 1.95;
   }
   geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   const mat = new THREE.PointsMaterial({
@@ -177,6 +159,87 @@ function buildMotionTrail(THREE, dustTex) {
   return new THREE.Points(geo, mat);
 }
 
+function buildCurvedRibbon(THREE, maxPoints) {
+  const vertexCount = maxPoints * 2;
+  const positions = new Float32Array(vertexCount * 3);
+  const colors = new Float32Array(vertexCount * 3);
+  const indices = [];
+
+  for (let i = 0; i < maxPoints - 1; i += 1) {
+    const a = i * 2;
+    const b = a + 1;
+    const c = a + 2;
+    const d = a + 3;
+    indices.push(a, b, c, b, d, c);
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.setIndex(indices);
+
+  const mat = new THREE.MeshBasicMaterial({
+    vertexColors: true,
+    transparent: true,
+    opacity: 0.8,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+
+  return new THREE.Mesh(geo, mat);
+}
+
+function updateCurvedRibbon(THREE, ribbon, points, camPos, fadeMultiplier) {
+  if (points.length < 2 || fadeMultiplier <= 0.01) {
+    ribbon.visible = false;
+    return;
+  }
+  ribbon.visible = true;
+  ribbon.material.opacity = 0.82 * fadeMultiplier;
+
+  const posAttr = ribbon.geometry.getAttribute('position');
+  const colAttr = ribbon.geometry.getAttribute('color');
+  const maxPts = posAttr.count / 2;
+
+  const tangent = new THREE.Vector3();
+  const toCam = new THREE.Vector3();
+  const side = new THREE.Vector3();
+
+  for (let i = 0; i < maxPts; i += 1) {
+    const srcIdx = Math.min(points.length - 1, Math.floor((i / (maxPts - 1)) * (points.length - 1)));
+    const p = points[srcIdx];
+    const pPrev = points[Math.max(0, srcIdx - 1)];
+    const pNext = points[Math.min(points.length - 1, srcIdx + 1)];
+
+    tangent.subVectors(pNext, pPrev);
+    if (tangent.lengthSq() < 1e-6) tangent.set(1, 0, 0);
+    tangent.normalize();
+    toCam.subVectors(camPos, p).normalize();
+    side.crossVectors(tangent, toCam).normalize();
+
+    const lifeRatio = 1 - i / (maxPts - 1);
+    const halfWidth = 0.092 * Math.pow(lifeRatio, 1.35);
+
+    const v0 = i * 2;
+    const v1 = v0 + 1;
+
+    posAttr.setXYZ(v0, p.x + side.x * halfWidth, p.y + side.y * halfWidth, p.z + side.z * halfWidth);
+    posAttr.setXYZ(v1, p.x - side.x * halfWidth, p.y - side.y * halfWidth, p.z - side.z * halfWidth);
+
+    const glow = Math.pow(lifeRatio, 1.65);
+    const r = (0.95 * lifeRatio + 0.8 * (1 - lifeRatio)) * glow;
+    const g = (0.76 * lifeRatio + 0.16 * (1 - lifeRatio)) * glow;
+    const b = (0.28 * lifeRatio + 0.18 * (1 - lifeRatio)) * glow;
+
+    colAttr.setXYZ(v0, r, g, b);
+    colAttr.setXYZ(v1, r, g, b);
+  }
+
+  posAttr.needsUpdate = true;
+  colAttr.needsUpdate = true;
+}
+
 function buildImpactBurst(THREE, count, dustTex) {
   const geo = new THREE.BufferGeometry();
   const positions = new Float32Array(count * 3);
@@ -186,20 +249,21 @@ function buildImpactBurst(THREE, count, dustTex) {
     positions[i * 3 + 1] = 0;
     positions[i * 3 + 2] = 0;
     const angle = Math.random() * Math.PI * 2;
-    const speed = 0.8 + Math.random() * 2.2;
+    const speed = 0.8 + Math.random() * 2.1;
     velocities.push(
-      Math.cos(angle) * speed,
-      Math.sin(angle) * speed * 0.8 + 0.4,
-      (Math.random() - 0.2) * speed
+      Math.cos(angle) * speed - 0.5,
+      Math.sin(angle) * speed * 0.75 + 0.3,
+      (Math.random() - 0.15) * speed
     );
   }
   geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   const mat = new THREE.PointsMaterial({
-    color: 0xe8c468,
+    color: 0xf6d365,
     map: dustTex,
-    size: 0.1,
+    size: 0.11,
     transparent: true,
     opacity: 0,
+    blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
   const pts = new THREE.Points(geo, mat);
@@ -219,9 +283,9 @@ function buildDustParticles(THREE, count, dustTex) {
   const mat = new THREE.PointsMaterial({
     color: 0xe8c468,
     map: dustTex,
-    size: 0.075,
+    size: 0.068,
     transparent: true,
-    opacity: 0.34,
+    opacity: 0.28,
     depthWrite: false,
   });
   return new THREE.Points(geo, mat);
@@ -232,21 +296,178 @@ function smoothstep(edge0, edge1, x) {
   return t * t * (3 - 2 * t);
 }
 
+/**
+ * Self-contained 2D Canvas Fallback: draws crisp lit leather ball + curved trail + bat sparks
+ * if WebGL or Three.js CDN fails (or static composition when reduced-motion is active).
+ */
+function initHero2DFallback(reducedMotion) {
+  const hero = document.getElementById('hero');
+  const canvas = document.getElementById('hero3dCanvas');
+  const athleteLayer = hero ? hero.querySelector('.cpt-hero-athlete-layer') : null;
+  if (!hero || !canvas) return null;
+
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  function resize() {
+    const r = hero.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.max(1, Math.round(r.width * dpr));
+    canvas.height = Math.max(1, Math.round(r.height * dpr));
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  resize();
+  const ro = new ResizeObserver(resize);
+  ro.observe(hero);
+
+  let visible = true;
+  const io = new IntersectionObserver((entries) => {
+    visible = entries[0]?.isIntersecting ?? true;
+  }, { threshold: 0.05 });
+  io.observe(hero);
+
+  const CYCLE = 3.8;
+  let animTime = reducedMotion ? 1.75 : 0;
+  let lastTs = performance.now();
+  let strikeCycle = -1;
+  let raf = null;
+
+  function drawBall(x, y, radius, spinAngle) {
+    ctx.save();
+    ctx.translate(x, y);
+
+    const grad = ctx.createRadialGradient(-radius * 0.3, -radius * 0.3, radius * 0.12, 0, 0, radius);
+    grad.addColorStop(0, '#E13444');
+    grad.addColorStop(0.55, '#9A121F');
+    grad.addColorStop(1, '#3D050A');
+
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, 0, Math.PI * 2);
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    ctx.clip();
+    ctx.rotate(spinAngle);
+    ctx.strokeStyle = 'rgba(244, 239, 230, 0.9)';
+    ctx.lineWidth = Math.max(1.4, radius * 0.08);
+    ctx.setLineDash([radius * 0.14, radius * 0.11]);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, radius * 0.28, radius * 1.02, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function frame(now) {
+    const dt = Math.min(0.05, Math.max(0, (now - lastTs) / 1000));
+    lastTs = now;
+
+    if (!reducedMotion) {
+      raf = requestAnimationFrame(frame);
+      if (!visible || document.hidden) return;
+      animTime += dt;
+    }
+
+    const r = hero.getBoundingClientRect();
+    const w = r.width;
+    const h = r.height;
+    ctx.clearRect(0, 0, w, h);
+
+    const isDesktop = w >= 992;
+    const cyc = Math.floor(animTime / CYCLE);
+    const ct = animTime - cyc * CYCLE;
+
+    const p0 = isDesktop ? { x: w * 0.49, y: h * 0.59, s: 9 } : { x: w * 0.56, y: 295, s: 8 };
+    const p1 = isDesktop ? { x: w * 0.58, y: h * 0.69, s: 15 } : { x: w * 0.47, y: 280, s: 13 };
+    const p2 = isDesktop ? { x: w * 0.69, y: h * 0.56, s: 21 } : { x: w * 0.39, y: 245, s: 17 };
+    const p3 = isDesktop ? { x: w * 0.57, y: h * 0.66, s: 25 } : { x: w * 0.31, y: 215, s: 19 };
+    const p4 = isDesktop ? { x: w * 0.47, y: h * 0.61, s: 28 } : { x: w * 0.25, y: 195, s: 20 };
+
+    let bx = p2.x;
+    let by = p2.y;
+    let br = 22;
+    let alpha = 1;
+
+    if (ct < 0.72) {
+      const u = ct / 0.72;
+      bx = p0.x + (p1.x - p0.x) * u;
+      by = p0.y + (p1.y - p0.y) * u - Math.sin(u * Math.PI) * 26;
+      br = p0.s + (p1.s - p0.s) * u;
+    } else if (ct < 1.2) {
+      const u = (ct - 0.72) / 0.48;
+      bx = p1.x + (p2.x - p1.x) * u;
+      by = p1.y + (p2.y - p1.y) * u - Math.sin(u * Math.PI) * 10;
+      br = p1.s + (p2.s - p1.s) * u;
+    } else if (ct < 3.1) {
+      if (strikeCycle !== cyc && athleteLayer && !reducedMotion) {
+        strikeCycle = cyc;
+        athleteLayer.classList.remove('is-strike');
+        void athleteLayer.offsetWidth;
+        athleteLayer.classList.add('is-strike');
+      }
+      const u = Math.min(1, (ct - 1.2) / 1.55);
+      const inv = 1 - u;
+      bx = inv * inv * p2.x + 2 * inv * u * p3.x + u * u * p4.x;
+      by = inv * inv * p2.y + 2 * inv * u * p3.y + u * u * p4.y;
+      br = p2.s + (p4.s - p2.s) * u;
+      alpha = 1 - smoothstep(2.65, 3.1, ct);
+
+      // Draw curved gold-to-crimson trail back toward bat contact
+      ctx.save();
+      const grad = ctx.createLinearGradient(p2.x, p2.y, bx, by);
+      grad.addColorStop(0, 'rgba(212, 168, 67, 0.08)');
+      grad.addColorStop(1, `rgba(232, 196, 104, ${(0.75 * alpha).toFixed(2)})`);
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = 6;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(p2.x, p2.y);
+      ctx.quadraticCurveTo(p3.x, p3.y, bx, by);
+      ctx.stroke();
+      ctx.restore();
+    } else {
+      alpha = 0;
+    }
+
+    if (alpha > 0.02) {
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      drawBall(bx, by, br, ct * 6);
+      ctx.restore();
+    }
+  }
+
+  hero.classList.add('has-webgl');
+  hero.dataset.hero3dEngine = reducedMotion ? 'reduced-static-2d' : 'canvas2d';
+  frame(performance.now());
+
+  window.addEventListener('pagehide', () => {
+    if (raf) cancelAnimationFrame(raf);
+    ro.disconnect();
+    io.disconnect();
+  });
+
+  return { setScrollProgress() {} };
+}
+
 async function initHeroScene(THREE) {
   const hero = document.getElementById('hero');
   const canvas = document.getElementById('hero3dCanvas');
+  const athleteLayer = hero ? hero.querySelector('.cpt-hero-athlete-layer') : null;
   if (!hero || !canvas) return null;
 
-  const isMobileViewport = window.innerWidth <= 640;
+  let renderer;
+  try {
+    renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: true,
+      alpha: true,
+      powerPreference: 'default',
+    });
+  } catch {
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true });
+  }
 
-  const renderer = new THREE.WebGLRenderer({
-    canvas,
-    antialias: !isMobileViewport,
-    alpha: true,
-    powerPreference: 'high-performance',
-  });
-  const maxDpr = isMobileViewport ? 1.25 : window.innerWidth < 1024 ? 1.5 : 2;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, window.innerWidth < 992 ? 1.35 : 2));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.15;
 
@@ -255,12 +476,10 @@ async function initHeroScene(THREE) {
   camera.position.set(0, 0.25, 7.2);
   camera.lookAt(0, 0.15, 0);
 
-  // Night stadium floodlights & championship gold rim lights
-  const ambient = new THREE.AmbientLight(0xb8c7de, 0.72);
-  scene.add(ambient);
+  scene.add(new THREE.AmbientLight(0xcbd5e1, 0.9));
 
-  const keyLight = new THREE.SpotLight(0xfff7e2, 92, 34, Math.PI / 4, 0.5, 1.3);
-  keyLight.position.set(3.8, 5.8, 5.4);
+  const keyLight = new THREE.DirectionalLight(0xfff7e2, 2.4);
+  keyLight.position.set(4, 6, 5.5);
   scene.add(keyLight);
 
   const goldRim = new THREE.PointLight(0xd4a843, 24, 18);
@@ -272,24 +491,21 @@ async function initHeroScene(THREE) {
   scene.add(greenBounce);
 
   const impactFlash = new THREE.PointLight(0xf6d365, 0, 8);
-  impactFlash.position.set(1.1, -0.35, 0.4);
   scene.add(impactFlash);
 
   const dustTex = createDustTexture(THREE);
   const ball = buildCricketBall(THREE);
-  const trail = buildMotionTrail(THREE, dustTex);
-  const impactBurst = buildImpactBurst(THREE, isMobileViewport ? 12 : 24, dustTex);
-  const particles = buildDustParticles(THREE, isMobileViewport ? 28 : 90, dustTex);
+  const motionTrail = buildMotionTrail(THREE, dustTex);
+  const ribbonPointsCount = 16;
+  const ribbon = buildCurvedRibbon(THREE, ribbonPointsCount);
+  const impactBurst = buildImpactBurst(THREE, window.innerWidth < 992 ? 12 : 24, dustTex);
+  const particles = buildDustParticles(THREE, window.innerWidth < 992 ? 28 : 76, dustTex);
 
-  // Start hidden until 0.9s approach phase
-  ball.scale.setScalar(0.001);
   scene.add(ball);
-  scene.add(trail);
+  scene.add(motionTrail);
+  scene.add(ribbon);
   scene.add(impactBurst);
   scene.add(particles);
-
-  let frustumHalfW = 3.6;
-  let frustumHalfH = 2.4;
 
   function resize() {
     const rect = hero.getBoundingClientRect();
@@ -298,15 +514,17 @@ async function initHeroScene(THREE) {
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     renderer.setSize(w, h, false);
-
-    // Visible extents at z = 0 for aspect-safe composition
-    const dist = camera.position.z;
-    frustumHalfH = Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) * dist;
-    frustumHalfW = frustumHalfH * camera.aspect;
   }
   resize();
   const ro = new ResizeObserver(resize);
   ro.observe(hero);
+
+  function ndcToWorldAtZ(ndcX, ndcY, z) {
+    const dist = Math.max(0.5, camera.position.z - z);
+    const halfH = Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) * dist;
+    const halfW = halfH * camera.aspect;
+    return new THREE.Vector3(ndcX * halfW, 0.15 + ndcY * halfH, z);
+  }
 
   const pointer = { x: 0, y: 0 };
   const scrollState = { progress: 0 };
@@ -333,107 +551,235 @@ async function initHeroScene(THREE) {
   );
   io.observe(hero);
 
-  const clock = new THREE.Clock();
+  const CYCLE_SECONDS = 3.8;
+  let animTime = 0;
+  let lastPerf = performance.now();
+  let lastCycleIndex = -1;
+  let strikeFiredInCycle = false;
+  const trailHistory = [];
 
-  function renderFrame() {
+  function renderFrame(now) {
     rafId = requestAnimationFrame(renderFrame);
+    const dt = Math.min(0.05, Math.max(0.001, (now - lastPerf) / 1000));
+    lastPerf = now;
+
     if (!isHeroVisible || document.hidden) return;
+    animTime += dt;
 
-    const dt = Math.min(0.05, clock.getDelta());
-    const t = clock.elapsedTime;
     const sp = scrollState.progress;
+    const isNarrowMobile = window.innerWidth <= 640;
 
-    // 0.0-0.5s: Stadium floodlight warmup
-    const lightWarm = smoothstep(0.0, 0.55, t);
-    keyLight.intensity = 28 + lightWarm * 64;
-    goldRim.intensity = 8 + lightWarm * 16;
+    if (isNarrowMobile) {
+      // Mobile view (<= 640px): Restore exact starting ddd4b64 shot-drive & calm resting animation
+      ribbon.visible = false;
+      const dist = camera.position.z;
+      const frustumHalfH = Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) * dist;
+      const frustumHalfW = frustumHalfH * camera.aspect;
 
-    // Anchor target positions proportional to current frustum so ball stays strictly out of left text zone
-    const isTablet = !isMobileViewport && window.innerWidth <= 1024;
-    const strikeX = isMobileViewport ? frustumHalfW * 0.14 : frustumHalfW * 0.34;
-    const strikeY = isMobileViewport ? frustumHalfH * 0.24 : -frustumHalfH * 0.14;
+      const strikeX = frustumHalfW * 0.14;
+      const strikeY = frustumHalfH * 0.24;
+      const restX = -frustumHalfW * 0.38;
+      const restY = frustumHalfH * 0.48;
+      const restZ = 1.65;
+      // Scale factor preserves identical apparent sphere radius (0.46/0.32 * 0.36 = 0.5175)
+      const targetRestScale = 0.5175;
 
-    const restX = isMobileViewport ? -frustumHalfW * 0.38 : isTablet ? frustumHalfW * 0.22 : frustumHalfW * 0.17;
-    const restY = isMobileViewport ? frustumHalfH * 0.48 : isTablet ? frustumHalfH * 0.24 : frustumHalfH * 0.22;
-    const restZ = isMobileViewport ? 1.65 : 2.35;
-    const targetRestScale = isMobileViewport ? 0.36 : isTablet ? 0.44 : 0.56;
+      let ballX = restX;
+      let ballY = restY;
+      let ballZ = restZ;
+      let ballScale = targetRestScale;
+      let trailAlpha = 0;
+      let burstProgress = 0;
 
-    let ballX = restX;
-    let ballY = restY;
-    let ballZ = restZ;
-    let ballScale = targetRestScale;
-    let trailAlpha = 0;
-    let burstProgress = 0;
+      if (animTime < 1.15) {
+        ballScale = smoothstep(0.9, 1.15, animTime) * (targetRestScale * 0.55);
+        ballX = strikeX - 0.95;
+        ballY = strikeY - 0.42;
+        ballZ = -2.2;
+      } else if (animTime < 1.6) {
+        const p = smoothstep(1.15, 1.6, animTime);
+        ballX = THREE.MathUtils.lerp(strikeX - 0.95, strikeX, p);
+        ballY = THREE.MathUtils.lerp(strikeY - 0.42, strikeY, p);
+        ballZ = THREE.MathUtils.lerp(-2.2, 0.3, p);
+        ballScale = THREE.MathUtils.lerp(targetRestScale * 0.55, targetRestScale * 0.84, p);
+        ball.rotation.y += dt * 7.5;
+        ball.rotation.z += dt * 3.5;
+      } else if (animTime < 2.8) {
+        const p = smoothstep(1.6, 2.8, animTime);
+        const arcLift = Math.sin(p * Math.PI) * 0.28;
+        ballX = THREE.MathUtils.lerp(strikeX, restX, p);
+        ballY = THREE.MathUtils.lerp(strikeY, restY, p) + arcLift;
+        ballZ = THREE.MathUtils.lerp(0.3, restZ, p);
+        ballScale = THREE.MathUtils.lerp(targetRestScale * 0.84, targetRestScale, p);
 
-    if (t < 1.15) {
-      // Wait for stadium & batsman entrance (0.0-1.15s) before ball flies from pitch
-      ballScale = smoothstep(0.9, 1.15, t) * (targetRestScale * 0.55);
-      ballX = strikeX - 0.95;
-      ballY = strikeY - 0.42;
-      ballZ = -2.2;
-    } else if (t < 1.6) {
-      // 1.15-1.60s: Incoming delivery approaches batsman willow blade
-      const p = smoothstep(1.15, 1.6, t);
-      ballX = THREE.MathUtils.lerp(strikeX - 0.95, strikeX, p);
-      ballY = THREE.MathUtils.lerp(strikeY - 0.42, strikeY, p);
-      ballZ = THREE.MathUtils.lerp(-2.2, 0.3, p);
-      ballScale = THREE.MathUtils.lerp(targetRestScale * 0.55, targetRestScale * 0.84, p);
-      ball.rotation.y += dt * 7.5;
-      ball.rotation.z += dt * 3.5;
-    } else if (t < 2.8) {
-      // 1.60-2.80s: Bat-to-ball drive toward foreground with natural spin, bursts & streak trail
-      const p = smoothstep(1.6, 2.8, t);
-      const arcLift = Math.sin(p * Math.PI) * 0.28;
-      ballX = THREE.MathUtils.lerp(strikeX, restX, p);
-      ballY = THREE.MathUtils.lerp(strikeY, restY, p) + arcLift;
-      ballZ = THREE.MathUtils.lerp(0.3, restZ, p);
-      ballScale = THREE.MathUtils.lerp(targetRestScale * 0.84, targetRestScale, p);
+        const spinDecay = 1 - p * 0.86;
+        ball.rotation.y += dt * (11.5 * spinDecay);
+        ball.rotation.x += dt * (4.2 * spinDecay);
+        trailAlpha = Math.sin(p * Math.PI) * (1 - p * 0.45);
+        burstProgress = smoothstep(1.6, 2.25, animTime);
+      } else {
+        ball.rotation.y += dt * 0.58;
+        ball.rotation.x += dt * 0.16;
+        const hoverFloat = Math.sin((animTime - 2.8) * 1.45) * 0.075;
+        ballX = restX - sp * (frustumHalfW * 0.14);
+        ballY = restY + hoverFloat - sp * 1.45;
+        ballZ = restZ + sp * 1.05;
+      }
 
-      const spinDecay = 1 - p * 0.86;
-      ball.rotation.y += dt * (11.5 * spinDecay);
-      ball.rotation.x += dt * (4.2 * spinDecay);
-      trailAlpha = Math.sin(p * Math.PI) * (1 - p * 0.45);
-      burstProgress = smoothstep(1.6, 2.25, t);
+      ball.position.set(ballX, ballY, ballZ);
+      ball.scale.setScalar(Math.max(0.001, ballScale));
+
+      motionTrail.position.copy(ball.position);
+      motionTrail.visible = trailAlpha > 0.02;
+      if (motionTrail.visible) {
+        motionTrail.lookAt(strikeX, strikeY, 0.3);
+        motionTrail.material.opacity = 0.55 * trailAlpha;
+      }
+
+      if (animTime >= 1.56 && animTime < 2.25) {
+        const flashEnvelope = Math.sin(smoothstep(1.56, 2.05, animTime) * Math.PI);
+        impactFlash.position.set(strikeX, strikeY, 0.5);
+        impactFlash.intensity = flashEnvelope * 36;
+
+        impactBurst.position.set(strikeX, strikeY, 0.35);
+        impactBurst.visible = true;
+        impactBurst.material.opacity = (1 - burstProgress) * 0.85;
+        const posAttr = impactBurst.geometry.getAttribute('position');
+        const vels = impactBurst.userData.velocities;
+        const elapsedBurst = Math.max(0, animTime - 1.6);
+        for (let i = 0; i < posAttr.count; i += 1) {
+          posAttr.setXYZ(
+            i,
+            vels[i * 3] * elapsedBurst * 0.85,
+            vels[i * 3 + 1] * elapsedBurst * 0.85,
+            vels[i * 3 + 2] * elapsedBurst * 0.85
+          );
+        }
+        posAttr.needsUpdate = true;
+      } else {
+        impactFlash.intensity = 0;
+        impactBurst.visible = false;
+      }
+
+      particles.rotation.y = animTime * 0.02;
+      const entrancePush = smoothstep(0.3, 1.3, animTime) * 0.32;
+      camera.position.z += (7.45 - entrancePush - sp * 1.35 - camera.position.z) * 0.07;
+      camera.position.y += (0.25 - sp * 0.42 - camera.position.y) * 0.07;
+      camera.lookAt(0, 0.15 - sp * 0.25, 0);
+
+      renderer.render(scene, camera);
+      return;
+    }
+
+    motionTrail.visible = false;
+
+    // Desktop & Tablet (>= 641px): Pitch delivery -> Turf bounce -> Bat strike -> Drive trail
+    const cycleIdx = Math.floor(animTime / CYCLE_SECONDS);
+    const ct = animTime - cycleIdx * CYCLE_SECONDS;
+    if (cycleIdx !== lastCycleIndex) {
+      lastCycleIndex = cycleIdx;
+      strikeFiredInCycle = false;
+      trailHistory.length = 0;
+    }
+
+    let pStart;
+    let pBounce;
+    let pStrike;
+    let pMidDrive;
+    let pExit;
+    let startScale = 0.32;
+    let strikeScale = 0.74;
+    let exitScale = 1.02;
+
+    if (window.innerWidth < 992) {
+      // Tablet split view: batsman is on the right side
+      pStart = ndcToWorldAtZ(0.05, -0.15, -4.0);
+      pBounce = ndcToWorldAtZ(0.24, -0.34, -1.4);
+      pStrike = ndcToWorldAtZ(0.42, -0.14, 0.45);
+      pMidDrive = ndcToWorldAtZ(0.22, -0.30, 1.9);
+      pExit = ndcToWorldAtZ(0.04, -0.20, 3.6);
+      startScale = 0.28;
+      strikeScale = 0.58;
+      exitScale = 0.78;
     } else {
-      // 2.8s+: Calm interactive resting state + scroll pitch glide
-      ball.rotation.y += dt * 0.58;
-      ball.rotation.x += dt * 0.16;
-      const hoverFloat = Math.sin((t - 2.8) * 1.45) * 0.075;
-      ballX = restX - sp * (frustumHalfW * 0.14);
-      ballY = restY + hoverFloat - sp * 1.45;
-      ballZ = restZ + sp * 1.05;
+      // Desktop (>= 992px): full-bleed center pitch -> bat sweet spot -> foreground pitch drive
+      pStart = ndcToWorldAtZ(-0.02, -0.18, -4.4);
+      pBounce = ndcToWorldAtZ(0.16, -0.37, -1.6);
+      pStrike = ndcToWorldAtZ(0.38, -0.16, 0.45);
+      pMidDrive = ndcToWorldAtZ(0.15, -0.33, 2.05);
+      pExit = ndcToWorldAtZ(-0.06, -0.22, 4.15);
     }
 
-    ball.position.set(ballX, ballY, ballZ);
-    ball.scale.setScalar(Math.max(0.001, ballScale));
+    const ballPos = new THREE.Vector3();
+    let ballScale = 0.001;
+    let trailAlpha = 0;
 
-    // Fine gold particle velocity wake behind ball during drive window
-    trail.position.copy(ball.position);
-    trail.visible = trailAlpha > 0.02;
-    if (trail.visible) {
-      trail.lookAt(strikeX, strikeY, 0.3);
-      trail.material.opacity = 0.55 * trailAlpha;
+    if (ct < 1.2) {
+      // Smooth continuous pitch-and-rise Bezier arc from bowler stumps -> pitch bounce -> bat sweet spot
+      const u = smoothstep(0.04, 1.2, ct);
+      const inv = 1 - u;
+      ballPos.set(
+        inv * inv * pStart.x + 2 * inv * u * pBounce.x + u * u * pStrike.x,
+        inv * inv * pStart.y + 2 * inv * u * pBounce.y + u * u * pStrike.y,
+        inv * inv * pStart.z + 2 * inv * u * pBounce.z + u * u * pStrike.z
+      );
+      ballScale = THREE.MathUtils.lerp(startScale, strikeScale, u);
+      ball.rotation.x += dt * 12;
+      ball.rotation.y += dt * 4;
+      trailAlpha = smoothstep(0.04, 0.22, ct) * 0.85;
+    } else if (ct < 3.15) {
+      if (!strikeFiredInCycle && athleteLayer) {
+        strikeFiredInCycle = true;
+        athleteLayer.classList.remove('is-strike');
+        void athleteLayer.offsetWidth;
+        athleteLayer.classList.add('is-strike');
+      }
+
+      const driveU = Math.min(1, (ct - 1.2) / 1.55);
+      const inv = 1 - driveU;
+      ballPos.set(
+        inv * inv * pStrike.x + 2 * inv * driveU * pMidDrive.x + driveU * driveU * pExit.x,
+        inv * inv * pStrike.y + 2 * inv * driveU * pMidDrive.y + driveU * driveU * pExit.y,
+        inv * inv * pStrike.z + 2 * inv * driveU * pMidDrive.z + driveU * driveU * pExit.z
+      );
+
+      const fadeOut = 1 - smoothstep(2.65, 3.15, ct);
+      ballScale = THREE.MathUtils.lerp(strikeScale, exitScale, Math.min(1, driveU * 1.1)) * Math.max(0.001, fadeOut);
+      ball.rotation.y -= dt * 14;
+      ball.rotation.x -= dt * 6.5;
+      trailAlpha = fadeOut * 0.95;
+    } else {
+      ballScale = 0.001;
+      trailAlpha = 0;
+      if (trailHistory.length > 0 && ct > 3.3) {
+        trailHistory.length = 0;
+      }
     }
 
-    // Brief bat contact light pulse + expanding gold dust sparks (once)
-    if (t >= 1.56 && t < 2.25) {
-      const flashEnvelope = Math.sin(smoothstep(1.56, 2.05, t) * Math.PI);
-      impactFlash.position.set(strikeX, strikeY, 0.5);
-      impactFlash.intensity = flashEnvelope * 36;
+    if (ct >= 0.04 && ct <= 2.95 && sp < 0.35) {
+      if (trailHistory.length === 0 || trailHistory[0].distanceToSquared(ballPos) > 0.008) {
+        trailHistory.unshift(ballPos.clone());
+        if (trailHistory.length > ribbonPointsCount) trailHistory.pop();
+      }
+    }
 
-      impactBurst.position.set(strikeX, strikeY, 0.35);
+    ball.position.copy(ballPos);
+    ball.scale.setScalar(ballScale * (1 - sp));
+    updateCurvedRibbon(THREE, ribbon, trailHistory, camera.position, trailAlpha * (1 - sp));
+
+    if (ct >= 1.18 && ct <= 1.75) {
+      const flashP = (ct - 1.18) / (1.75 - 1.18);
+      impactFlash.position.copy(pStrike).add(new THREE.Vector3(0, 0, 0.35));
+      impactFlash.intensity = Math.sin(flashP * Math.PI) * 42;
+
+      impactBurst.position.copy(pStrike);
       impactBurst.visible = true;
-      impactBurst.material.opacity = (1 - burstProgress) * 0.85;
+      impactBurst.material.opacity = (1 - flashP) * 0.92;
       const posAttr = impactBurst.geometry.getAttribute('position');
       const vels = impactBurst.userData.velocities;
-      const elapsedBurst = Math.max(0, t - 1.6);
+      const elapsed = ct - 1.18;
       for (let i = 0; i < posAttr.count; i += 1) {
-        posAttr.setXYZ(
-          i,
-          vels[i * 3] * elapsedBurst * 0.85,
-          vels[i * 3 + 1] * elapsedBurst * 0.85,
-          vels[i * 3 + 2] * elapsedBurst * 0.85
-        );
+        posAttr.setXYZ(i, vels[i * 3] * elapsed * 0.95, vels[i * 3 + 1] * elapsed * 0.95, vels[i * 3 + 2] * elapsed * 0.95);
       }
       posAttr.needsUpdate = true;
     } else {
@@ -441,25 +787,23 @@ async function initHeroScene(THREE) {
       impactBurst.visible = false;
     }
 
-    // Slow atmospheric stadium dust & floodlight parallax
-    particles.rotation.y = t * 0.02;
+    particles.rotation.y = animTime * 0.022;
     particles.position.x = pointer.x * -0.18;
 
-    // Gentle camera push at entrance + mouse parallax + scroll pitch glide
-    const entrancePush = smoothstep(0.3, 1.3, t) * 0.32;
-    const targetCamX = pointer.x * 0.28;
-    const targetCamY = 0.25 - pointer.y * 0.18 - sp * 0.42;
-    const targetCamZ = 7.45 - entrancePush - sp * 1.35;
+    const targetCamX = pointer.x * 0.24;
+    const targetCamY = 0.25 - pointer.y * 0.16 - sp * 0.42;
+    const targetCamZ = 7.2 - sp * 1.25;
     camera.position.x += (targetCamX - camera.position.x) * 0.07;
     camera.position.y += (targetCamY - camera.position.y) * 0.07;
     camera.position.z += (targetCamZ - camera.position.z) * 0.07;
-    camera.lookAt(0, 0.15 - sp * 0.25, 0);
+    camera.lookAt(0, 0.15 - sp * 0.22, 0);
 
     renderer.render(scene, camera);
   }
 
   hero.classList.add('has-webgl');
-  renderFrame();
+  hero.dataset.hero3dEngine = 'webgl';
+  rafId = requestAnimationFrame(renderFrame);
 
   window.addEventListener('pagehide', () => {
     if (rafId) cancelAnimationFrame(rafId);
@@ -588,15 +932,17 @@ async function initTrophyScene(THREE) {
 (async function boot3D() {
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (reducedMotion || !supportsWebGL()) {
+    window.__cptHero3D = initHero2DFallback(reducedMotion);
     return;
   }
 
   try {
     const THREE = await import(THREE_CDN);
     const heroCtrl = await initHeroScene(THREE);
-    window.__cptHero3D = heroCtrl;
+    window.__cptHero3D = heroCtrl || initHero2DFallback(false);
     await initTrophyScene(THREE);
   } catch (err) {
-    console.warn('3D scene fallback active:', err);
+    console.warn('3D scene using 2D canvas fallback:', err);
+    window.__cptHero3D = initHero2DFallback(false);
   }
 })();

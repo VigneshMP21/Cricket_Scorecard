@@ -61,7 +61,7 @@ $sectionFlags = [
     <link rel="preload" as="image" href="<?= cpt_e($cptPrefix . 'assets/images/hero-batsman.webp') ?>" type="image/webp" fetchpriority="high">
 
     <!-- Landing Page Design System -->
-    <link rel="stylesheet" href="<?= cpt_e($cptPrefix . 'assets/css/landing.css?v=20261211') ?>">
+    <link rel="stylesheet" href="<?= cpt_e($cptPrefix . 'assets/css/landing.css?v=20261211b') ?>">
 </head>
 <body class="cpt-landing-body" data-live-api="<?= cpt_e($cptPrefix . 'includes/landing_live_matches.php?prefix=' . rawurlencode($cptPrefix)) ?>">
     <a href="#main-content" class="cpt-skip-link cpt-sr-only">Skip to main content</a>
@@ -89,10 +89,10 @@ $sectionFlags = [
     <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
 
     <!-- Core Landing Interactions -->
-    <script defer src="<?= cpt_e($cptPrefix . 'assets/js/landing.js?v=20261211') ?>"></script>
+    <script defer src="<?= cpt_e($cptPrefix . 'assets/js/landing.js?v=20261211b') ?>"></script>
 
     <!-- Three.js Interactive 3D Cricket Environment & Trophy -->
-    <script type="module" src="<?= cpt_e($cptPrefix . 'assets/js/landing-3d.js?v=20261211') ?>"></script>
+    <script type="module" src="<?= cpt_e($cptPrefix . 'assets/js/landing-3d.js?v=20261211d') ?>"></script>
 
     <!-- Android WebView OneSignal Player ID Sync -->
     <script>
