@@ -39,7 +39,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     } else {
         // Check user in database using PDO for consistency
         try {
-            $stmt = $pdo->prepare("SELECT id, name, email, password, role, profile_image FROM users WHERE email = ?");
+            $stmt = $pdo->prepare("SELECT id, name, email, password, role, profile_image, profile_image_url FROM users WHERE email = ?");
             $stmt->execute([$email]);
             $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
@@ -55,6 +55,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                     $_SESSION['user_email'] = $row['email'];
                     $_SESSION['role'] = $row['role'];
                     $_SESSION['profile_image'] = $row['profile_image'];
+                    $_SESSION['profile_image_url'] = $row['profile_image_url'] ?? '';
 
                     // Handle Persistent "Remember me" (Auto-Login with Selector:Validator)
                     if (isset($_POST['remember'])) {

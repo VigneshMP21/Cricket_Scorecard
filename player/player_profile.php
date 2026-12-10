@@ -103,6 +103,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $user) {
 
             if ($uploadResult && !empty($uploadResult['ok'])) {
                 $_SESSION['profile_image'] = $uploadResult['profile_image'];
+                $_SESSION['profile_image_url'] = $uploadResult['profile_image_url'] ?? '';
                 deletePreviousProfileImages(
                     $previousUser,
                     $uploadResult['profile_image'],

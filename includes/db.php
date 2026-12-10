@@ -37,7 +37,7 @@ try {
             $selector = $parts[0];
             $validator = $parts[1];
 
-            $auth_stmt = $pdo->prepare("SELECT rt.id, rt.user_id, rt.validator_hash, u.name, u.email, u.role, u.profile_image 
+            $auth_stmt = $pdo->prepare("SELECT rt.id, rt.user_id, rt.validator_hash, u.name, u.email, u.role, u.profile_image, u.profile_image_url 
                                    FROM remember_tokens rt 
                                    JOIN users u ON rt.user_id = u.id 
                                    WHERE rt.selector = ? AND rt.expires_at > NOW()");
@@ -51,6 +51,7 @@ try {
                 $_SESSION['user_email'] = $auth_row['email'];
                 $_SESSION['role'] = $auth_row['role'];
                 $_SESSION['profile_image'] = $auth_row['profile_image'];
+                $_SESSION['profile_image_url'] = $auth_row['profile_image_url'] ?? '';
 
                 // Token Rotation (Security Best Practice)
                 $new_selector = bin2hex(random_bytes(12));

@@ -3,6 +3,54 @@
 ob_start();
 if (session_status() === PHP_SESSION_NONE)
     session_start();
+
+$headerAvatarUrl = '';
+$headerUserDisplayName = $_SESSION['user_name'] ?? 'User';
+if (!empty($_SESSION['user_id'])) {
+    if (isset($pdo) && $pdo instanceof PDO) {
+        try {
+            $hStmt = $pdo->prepare("SELECT name, full_name, profile_image, profile_image_url FROM users WHERE id = ? LIMIT 1");
+            $hStmt->execute([(int) $_SESSION['user_id']]);
+            if ($hRow = $hStmt->fetch(PDO::FETCH_ASSOC)) {
+                $_SESSION['profile_image'] = $hRow['profile_image'] ?? '';
+                $_SESSION['profile_image_url'] = $hRow['profile_image_url'] ?? '';
+                if (!empty($hRow['name'])) {
+                    $_SESSION['user_name'] = $hRow['name'];
+                }
+                if (trim((string) ($hRow['full_name'] ?? '')) !== '') {
+                    $headerUserDisplayName = $hRow['full_name'];
+                } elseif (trim((string) ($hRow['name'] ?? '')) !== '') {
+                    $headerUserDisplayName = $hRow['name'];
+                }
+            }
+        } catch (PDOException $e) {
+            // Fall back cleanly to existing session values
+        }
+    }
+
+    $hCloudName = $_ENV['CLOUDINARY_CLOUD_NAME'] ?? $_SERVER['CLOUDINARY_CLOUD_NAME'] ?? getenv('CLOUDINARY_CLOUD_NAME') ?: 'dffnuolqw';
+    $hCloudUrl = trim((string) ($_SESSION['profile_image_url'] ?? ''));
+    $hRawImg = trim((string) ($_SESSION['profile_image'] ?? ''));
+
+    if ($hCloudUrl !== '') {
+        $headerAvatarUrl = $hCloudUrl;
+    } elseif ($hRawImg !== '') {
+        if (preg_match('/^https?:\/\//i', $hRawImg)) {
+            $headerAvatarUrl = $hRawImg;
+        } else {
+            $hRelImg = ltrim($hRawImg, '/\\');
+            $hDiskPath = __DIR__ . '/../uploads/users/' . $hRelImg;
+            if (is_file($hDiskPath)) {
+                $headerAvatarUrl = '/CPT_LEAGUE/uploads/users/' . $hRelImg . '?v=' . filemtime($hDiskPath);
+            } elseif (str_contains($hRelImg, '/')) {
+                $headerAvatarUrl = 'https://res.cloudinary.com/' . $hCloudName . '/image/upload/' . $hRelImg;
+            } else {
+                $headerAvatarUrl = '/CPT_LEAGUE/uploads/users/' . $hRelImg;
+            }
+        }
+    }
+}
+$headerAvatarInitial = substr(strtoupper(trim((string) $headerUserDisplayName) ?: 'U'), 0, 1);
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -218,6 +266,8 @@ if (session_status() === PHP_SESSION_NONE)
             height: 36px;
             border-radius: 50%;
             object-fit: cover;
+            object-position: top;
+            display: block;
             border: 2px solid rgba(255, 255, 255, 0.8);
         }
 
@@ -387,14 +437,16 @@ if (session_status() === PHP_SESSION_NONE)
                                 <a class="profile-trigger d-flex align-items-center text-decoration-none" href="#"
                                     role="button" data-bs-toggle="dropdown" aria-expanded="false">
                                     <div class="profile-img-ring">
-                                        <?php if (isset($_SESSION['profile_image']) && $_SESSION['profile_image']): ?>
-                                            <img src="/CPT_LEAGUE/uploads/users/<?= htmlspecialchars($_SESSION['profile_image']) ?>"
-                                                alt="Profile" class="profile-avatar">
+                                        <?php if ($headerAvatarUrl !== ''): ?>
+                                            <img src="<?= htmlspecialchars($headerAvatarUrl) ?>"
+                                                alt="Profile" class="profile-avatar"
+                                                onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';">
+                                            <div class="profile-avatar-placeholder" style="display: none;">
+                                                <span><?= htmlspecialchars($headerAvatarInitial) ?></span>
+                                            </div>
                                         <?php else: ?>
                                             <div class="profile-avatar-placeholder">
-                                                <span>
-                                                    <?= substr(strtoupper($_SESSION['user_name'] ?? 'U'), 0, 1) ?>
-                                                </span>
+                                                <span><?= htmlspecialchars($headerAvatarInitial) ?></span>
                                             </div>
                                         <?php endif; ?>
                                     </div>
@@ -402,7 +454,7 @@ if (session_status() === PHP_SESSION_NONE)
                                         <small class="d-block text-white opacity-75"
                                             style="font-size: 0.7rem; line-height: 1;">Welcome,</small>
                                         <span class="text-white fw-medium" style="font-size: 0.9rem;">
-                                            <?= htmlspecialchars($_SESSION['user_name'] ?? 'Admin') ?>
+                                            <?= htmlspecialchars($headerUserDisplayName) ?>
                                         </span>
                                     </div>
                                     <i class="fas fa-chevron-down ms-2 text-white small"></i>
@@ -412,20 +464,25 @@ if (session_status() === PHP_SESSION_NONE)
                                     <li class="dropdown-header">
                                         <div class="d-flex align-items-center">
                                             <div class="flex-shrink-0">
-                                                <?php if (isset($_SESSION['profile_image']) && $_SESSION['profile_image']): ?>
-                                                    <img src="/CPT_LEAGUE/uploads/users/<?= htmlspecialchars($_SESSION['profile_image']) ?>"
+                                                <?php if ($headerAvatarUrl !== ''): ?>
+                                                    <img src="<?= htmlspecialchars($headerAvatarUrl) ?>"
                                                         class="rounded-circle" width="40" height="40"
-                                                        style="object-fit: cover;">
+                                                        style="object-fit: cover; object-position: top;"
+                                                        onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';">
+                                                    <div class="bg-primary text-white rounded-circle align-items-center justify-content-center"
+                                                        style="display: none; width: 40px; height: 40px; font-weight: bold;">
+                                                        <?= htmlspecialchars($headerAvatarInitial) ?>
+                                                    </div>
                                                 <?php else: ?>
                                                     <div class="bg-primary text-white rounded-circle d-flex align-items-center justify-content-center"
                                                         style="width: 40px; height: 40px; font-weight: bold;">
-                                                        <?= substr(strtoupper($_SESSION['user_name'] ?? 'U'), 0, 1) ?>
+                                                        <?= htmlspecialchars($headerAvatarInitial) ?>
                                                     </div>
                                                 <?php endif; ?>
                                             </div>
                                             <div class="flex-grow-1 ms-3">
                                                 <h6 class="mb-0 fw-bold text-dark">
-                                                    <?= htmlspecialchars($_SESSION['user_name'] ?? 'Admin') ?>
+                                                    <?= htmlspecialchars($headerUserDisplayName) ?>
                                                 </h6>
                                                 <small class="text-muted">
                                                     <?= ucfirst($_SESSION['role'] ?? 'Administrator') ?>
@@ -559,12 +616,16 @@ if (session_status() === PHP_SESSION_NONE)
                                 <a class="profile-trigger d-flex align-items-center text-decoration-none" href="#"
                                     role="button" data-bs-toggle="dropdown" aria-expanded="false">
                                     <div class="profile-img-ring">
-                                        <?php if (isset($_SESSION['profile_image']) && $_SESSION['profile_image']): ?>
-                                            <img src="/CPT_LEAGUE/uploads/users/<?= htmlspecialchars($_SESSION['profile_image']) ?>"
-                                                alt="Profile" class="profile-avatar">
+                                        <?php if ($headerAvatarUrl !== ''): ?>
+                                            <img src="<?= htmlspecialchars($headerAvatarUrl) ?>"
+                                                alt="Profile" class="profile-avatar"
+                                                onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';">
+                                            <div class="profile-avatar-placeholder" style="display: none;">
+                                                <span><?= htmlspecialchars($headerAvatarInitial) ?></span>
+                                            </div>
                                         <?php else: ?>
                                             <div class="profile-avatar-placeholder">
-                                                <span><?= substr(strtoupper($_SESSION['user_name'] ?? 'U'), 0, 1) ?></span>
+                                                <span><?= htmlspecialchars($headerAvatarInitial) ?></span>
                                             </div>
                                         <?php endif; ?>
                                     </div>
@@ -572,7 +633,7 @@ if (session_status() === PHP_SESSION_NONE)
                                         <small class="d-block text-white opacity-75"
                                             style="font-size: 0.7rem; line-height: 1;">Welcome,</small>
                                         <span class="text-white fw-medium"
-                                            style="font-size: 0.9rem;"><?= htmlspecialchars($_SESSION['user_name'] ?? 'User') ?></span>
+                                            style="font-size: 0.9rem;"><?= htmlspecialchars($headerUserDisplayName) ?></span>
                                     </div>
                                     <i class="fas fa-chevron-down ms-2 text-white small"></i>
                                 </a>
@@ -581,20 +642,25 @@ if (session_status() === PHP_SESSION_NONE)
                                     <li class="dropdown-header">
                                         <div class="d-flex align-items-center">
                                             <div class="flex-shrink-0">
-                                                <?php if (isset($_SESSION['profile_image']) && $_SESSION['profile_image']): ?>
-                                                    <img src="/CPT_LEAGUE/uploads/users/<?= htmlspecialchars($_SESSION['profile_image']) ?>"
+                                                <?php if ($headerAvatarUrl !== ''): ?>
+                                                    <img src="<?= htmlspecialchars($headerAvatarUrl) ?>"
                                                         class="rounded-circle" width="40" height="40"
-                                                        style="object-fit: cover;">
+                                                        style="object-fit: cover; object-position: top;"
+                                                        onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';">
+                                                    <div class="bg-primary text-white rounded-circle align-items-center justify-content-center"
+                                                        style="display: none; width: 40px; height: 40px; font-weight: bold;">
+                                                        <?= htmlspecialchars($headerAvatarInitial) ?>
+                                                    </div>
                                                 <?php else: ?>
                                                     <div class="bg-primary text-white rounded-circle d-flex align-items-center justify-content-center"
                                                         style="width: 40px; height: 40px; font-weight: bold;">
-                                                        <?= substr(strtoupper($_SESSION['user_name'] ?? 'U'), 0, 1) ?>
+                                                        <?= htmlspecialchars($headerAvatarInitial) ?>
                                                     </div>
                                                 <?php endif; ?>
                                             </div>
                                             <div class="flex-grow-1 ms-3">
                                                 <h6 class="mb-0 fw-bold text-dark">
-                                                    <?= htmlspecialchars($_SESSION['user_name'] ?? 'User') ?>
+                                                    <?= htmlspecialchars($headerUserDisplayName) ?>
                                                 </h6>
                                                 <small
                                                     class="text-muted"><?= ucfirst($_SESSION['role'] ?? 'Player') ?></small>
