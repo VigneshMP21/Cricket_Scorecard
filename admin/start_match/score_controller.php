@@ -429,38 +429,6 @@ require_once '../../includes/header.php';
                                 <i class="fas fa-skull-crossbones me-2"></i>WICKET
                             </button>
 
-                            <!-- Live Voice Commentary -->
-                            <div class="commentary-control-card mt-4" id="commentaryControlCard">
-                                <div class="d-flex align-items-start justify-content-between gap-3 mb-3">
-                                    <div>
-                                        <div class="commentary-kicker">Live Voice Commentary</div>
-                                        <div class="commentary-status-line">
-                                            <span class="commentary-dot" id="commentaryDot"></span>
-                                            <span id="commentaryStatusText">Offline</span>
-                                        </div>
-                                    </div>
-                                    <span class="commentary-live-pill" id="commentaryLivePill">STANDBY</span>
-                                </div>
-                                <div class="commentary-meta-grid">
-                                    <div>
-                                        <span>Viewers</span>
-                                        <strong id="commentaryViewerCount">0</strong>
-                                    </div>
-                                    <div>
-                                        <span>Mic</span>
-                                        <strong id="commentaryMicState">Off</strong>
-                                    </div>
-                                </div>
-                                <div class="d-grid gap-2 mt-3">
-                                    <button id="commentaryToggleBtn" class="btn btn-success fw-bold" type="button"
-                                        onclick="liveCommentaryBroadcaster.toggle()" aria-pressed="false">
-                                        <i class="fas fa-microphone me-1"></i>Start Live Commentary
-                                    </button>
-                                </div>
-                                <div class="small text-muted mt-2" id="commentaryRoomText">Click start and allow
-                                    microphone permission.</div>
-                            </div>
-
                             <!-- Undo & End Match -->
                             <h6 class="fw-bold mb-2 mt-4 text-secondary">Match Actions</h6>
                             <div class="d-flex gap-2 mb-2 flex-wrap">
@@ -501,6 +469,38 @@ require_once '../../includes/header.php';
                                     onclick="startSecondInnings()" disabled>
                                     <i class="fas fa-play-circle me-1"></i> Start 2nd Innings
                                 </button>
+                            </div>
+
+                            <!-- Live Voice Commentary -->
+                            <div class="commentary-control-card mt-4" id="commentaryControlCard">
+                                <div class="d-flex align-items-start justify-content-between gap-3 mb-3">
+                                    <div>
+                                        <div class="commentary-kicker">Live Voice Commentary</div>
+                                        <div class="commentary-status-line">
+                                            <span class="commentary-dot" id="commentaryDot"></span>
+                                            <span id="commentaryStatusText">Offline</span>
+                                        </div>
+                                    </div>
+                                    <span class="commentary-live-pill" id="commentaryLivePill">STANDBY</span>
+                                </div>
+                                <div class="commentary-meta-grid">
+                                    <div>
+                                        <span>Viewers</span>
+                                        <strong id="commentaryViewerCount">0</strong>
+                                    </div>
+                                    <div>
+                                        <span>Mic</span>
+                                        <strong id="commentaryMicState">Off</strong>
+                                    </div>
+                                </div>
+                                <div class="d-grid gap-2 mt-3">
+                                    <button id="commentaryToggleBtn" class="btn btn-success fw-bold" type="button"
+                                        onclick="liveCommentaryBroadcaster.toggle()" aria-pressed="false">
+                                        <i class="fas fa-microphone me-1"></i>Start Live Commentary
+                                    </button>
+                                </div>
+                                <div class="small text-muted mt-2" id="commentaryRoomText">Click start and allow
+                                    microphone permission.</div>
                             </div>
 
                         </div>

@@ -1754,11 +1754,30 @@ td {
   }
 
   #wicketPlayerName {
-    font-size: 1.8rem !important;
+    font-size: 1.4rem !important;
   }
 
   #wicketStats {
-    font-size: 1.4rem !important;
+    font-size: 1.15rem !important;
+  }
+}
+
+@media (max-width: 400px) {
+  #wicketPopup .duck-text div[style*="font-size: 5rem"] {
+    font-size: 2.5rem !important;
+  }
+
+  #wicketPlayerImg {
+    width: 110px !important;
+    height: 110px !important;
+  }
+
+  #wicketPlayerName {
+    font-size: 1.15rem !important;
+  }
+
+  #wicketStats {
+    font-size: 1rem !important;
   }
 }
 
@@ -4085,7 +4104,21 @@ body {
 }
 
 .bsc-row-out {
-  opacity: 0.7;
+  background: rgba(239, 68, 68, 0.08) !important;
+  border-top: 1px solid rgba(239, 68, 68, 0.25);
+  border-bottom: 1px solid rgba(239, 68, 68, 0.25) !important;
+}
+
+.bsc-row-out td:first-child {
+  box-shadow: inset 4px 0 0 #ef4444;
+}
+
+.bsc-row-out .bsc-player-name {
+  color: #991b1b;
+}
+
+.bsc-row-out .bsc-dismissal {
+  color: #dc2626;
 }
 
 .bsc-yet-to-bat {

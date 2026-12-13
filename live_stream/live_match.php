@@ -4758,16 +4758,17 @@ if (!isset($_COOKIE['cpt_viewer_id'])) {
             border-radius: 12px !important;
         }
 
-        #wicketRuns {
-            font-size: 1em;
-            font-weight: 900;
+        #wicketRuns,
+        .wicket-balls,
+        #wicketPlayerNameText,
+        #wicketBalls {
+            font-size: inherit !important;
+            font-weight: 800;
+            vertical-align: baseline;
         }
 
         .wicket-balls {
-            font-size: 0.62em;
-            font-weight: 800;
             margin-left: 2px;
-            vertical-align: baseline;
         }
 
         #wicketPlayerName,
@@ -4775,7 +4776,7 @@ if (!isset($_COOKIE['cpt_viewer_id'])) {
             max-width: min(90vw, 760px);
             margin-left: auto;
             margin-right: auto;
-            line-height: 1.2;
+            line-height: 1.25;
         }
 
         @media (max-width: 480px) {
@@ -4787,6 +4788,43 @@ if (!isset($_COOKIE['cpt_viewer_id'])) {
 
             .run-number.run-number-compound {
                 font-size: 4rem;
+            }
+
+            #wicketPopup #wicketPlayerImg {
+                width: 130px !important;
+                height: 130px !important;
+            }
+
+            #wicketPlayerName {
+                font-size: 1.4rem !important;
+                padding: 0 12px;
+            }
+
+            #wicketStats {
+                font-size: 1.15rem !important;
+                padding: 0 12px;
+            }
+        }
+
+        @media (max-width: 400px) {
+            #wicketPopup .duck-text div[style*="font-size: 5rem"] {
+                font-size: 2.5rem !important;
+                margin-bottom: 12px !important;
+            }
+
+            #wicketPopup #wicketPlayerImg {
+                width: 110px !important;
+                height: 110px !important;
+            }
+
+            #wicketPlayerName {
+                font-size: 1.15rem !important;
+                padding: 0 10px;
+            }
+
+            #wicketStats {
+                font-size: 1rem !important;
+                padding: 0 10px;
             }
         }
 
@@ -4883,11 +4921,11 @@ if (!isset($_COOKIE['cpt_viewer_id'])) {
                 return pa - pb;
             });
 
-            // Final order: Striker -> Non-Striker -> Dismissed -> Remaining
+            // Final order: Dismissed -> Striker -> Non-Striker -> Remaining
             const sortedPlayers = [
+                ...dismissed,
                 ...(striker ? [striker] : []),
                 ...(nonStriker ? [nonStriker] : []),
-                ...dismissed,
                 ...remaining
             ];
 
