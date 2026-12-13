@@ -790,7 +790,7 @@ require_once '../../includes/header.php';
             <i class="fas fa-broadcast-tower me-2"></i>
             <strong id="activeOverlayName">Overlay</strong> is active
         </div>
-        <button class="btn btn-danger btn-sm fw-bold" onclick="stopOverlay()">
+        <button id="stopOverlayBtn" type="button" class="btn btn-danger btn-sm fw-bold" onclick="stopOverlay()">
             <i class="fas fa-stop me-1"></i> STOP
         </button>
     </div>
@@ -802,6 +802,34 @@ require_once '../../includes/header.php';
     const MATCH_ID = <?= $match_id ?>;
     const TOTAL_OVERS = <?= $match['total_overs'] ?? 20 ?>;
     const COMMENTARY_API_URL = '../../live_stream/live_commentary_api.php';
+    const MENU_OVERLAY_TYPES = [
+        'batting_team',
+        'bowling_team',
+        'partnership',
+        'comparison_graph',
+        'target',
+        'projected_score',
+        'runs_wickets_graph',
+        'batting_scorecard',
+        'bowler_scorecard',
+        'upcoming_matches',
+        'previous_matches',
+        'next_match'
+    ];
+    const OVERLAY_DISPLAY_NAMES = {
+        batting_team: 'Batting Team',
+        bowling_team: 'Bowling Team',
+        partnership: 'Partnership',
+        comparison_graph: 'Comparison Graph',
+        target: 'Target',
+        projected_score: 'Projected Score',
+        runs_wickets_graph: 'Runs & Wickets Graph',
+        batting_scorecard: 'Batting Scorecard',
+        bowler_scorecard: 'Bowler Scorecard',
+        upcoming_matches: 'Upcoming Matches',
+        previous_matches: 'Previous Matches',
+        next_match: 'Next Match'
+    };
     let currentData = null; // Store data for local checks
     let currentInningNum = <?= $current_inning['inning_number'] ?>;
     let pendingWicketType = null;
@@ -809,6 +837,7 @@ require_once '../../includes/header.php';
     let pendingRunOutRuns = 0;
     let pendingExtraType = null;
     let isEndingMatch = false;
+    let isOverlayRequestPending = false;
 
     class LiveCommentaryBroadcaster {
         constructor() {
@@ -1860,60 +1889,65 @@ require_once '../../includes/header.php';
             btn.disabled = controlsDisabled;
         });
 
-        // Specific Inning-Based Button Restrictions
-        if (!controlsDisabled) {
-            const targetBtn = document.getElementById('targetOverlayBtn');
-            const projectedBtn = document.getElementById('projectedScoreBtn');
-
-            if (targetBtn) targetBtn.disabled = (inningNum != 2);
-            if (projectedBtn) projectedBtn.disabled = (inningNum != 1);
-
-            // Disable Menu Options in Super Over
-            const menuBtn = document.getElementById('menuOptionsBtn');
-            if (menuBtn) {
-                if (inningNum >= 3) {
-                    menuBtn.disabled = true;
-                    menuBtn.title = "Menu options are disabled in Super Over";
-                    menuBtn.style.pointerEvents = 'none'; // Visual "not clickable" feel
-                    menuBtn.style.opacity = '0.6';
-                } else {
-                    menuBtn.disabled = controlsDisabled;
-                    menuBtn.title = "";
-                    menuBtn.style.pointerEvents = 'auto';
-                    menuBtn.style.opacity = '1';
-                }
-            }
-        }
-
-        // Also disable player/bowler change buttons
+        // Also disable player/bowler change buttons (Menu Options is managed separately below)
         document.querySelectorAll('[data-bs-toggle="modal"]').forEach(btn => {
-            // Except the ones that might be needed (though usually none are needed during break)
+            if (btn.id === 'menuOptionsBtn') return;
             btn.disabled = controlsDisabled;
         });
 
-        // Overlay Restoration (STOP Button)
-        const activeOType = data.match_info.overlay_type;
-        const overlayCtrl = document.getElementById('overlayControl');
-        if (activeOType && ['batting_team', 'bowling_team', 'partnership', 'comparison_graph', 'target', 'projected_score', 'runs_wickets_graph', 'batting_scorecard', 'bowler_scorecard', 'upcoming_matches', 'previous_matches', 'next_match'].includes(activeOType)) {
-            let dName = 'Overlay';
-            if (activeOType === 'batting_team') dName = 'Batting Team';
-            else if (activeOType === 'bowling_team') dName = 'Bowling Team';
-            else if (activeOType === 'partnership') dName = 'Partnership';
-            else if (activeOType === 'comparison_graph') dName = 'Comparison Graph';
-            else if (activeOType === 'target') dName = 'Target';
-            else if (activeOType === 'projected_score') dName = 'Projected Score';
-            else if (activeOType === 'runs_wickets_graph') dName = 'Runs & Wickets Graph';
-            else if (activeOType === 'batting_scorecard') dName = 'Batting Scorecard';
-            else if (activeOType === 'bowler_scorecard') dName = 'Bowler Scorecard';
-            else if (activeOType === 'upcoming_matches') dName = 'Upcoming Matches';
-            else if (activeOType === 'previous_matches') dName = 'Previous Matches';
-            else if (activeOType === 'next_match') dName = 'Next Match';
+        // Overlay Restoration (STOP Button & Menu Options lock)
+        const activeOType = (data.match_info && data.match_info.overlay_type) ? data.match_info.overlay_type : '';
+        const isMenuOverlayActive = MENU_OVERLAY_TYPES.includes(activeOType);
 
-            document.getElementById('activeOverlayName').innerText = dName;
-            overlayCtrl.style.display = 'block';
-        } else {
-            overlayCtrl.style.display = 'none';
+        syncMenuOptionsControls({ inningNum, controlsDisabled, activeOType });
+
+        const overlayCtrl = document.getElementById('overlayControl');
+        if (overlayCtrl) {
+            if (isMenuOverlayActive) {
+                document.getElementById('activeOverlayName').innerText = OVERLAY_DISPLAY_NAMES[activeOType] || 'Overlay';
+                overlayCtrl.style.display = 'block';
+            } else {
+                overlayCtrl.style.display = 'none';
+            }
         }
+    }
+
+    function syncMenuOptionsControls({ inningNum, controlsDisabled, activeOType }) {
+        const isMenuOverlayActive = Boolean(activeOType && MENU_OVERLAY_TYPES.includes(activeOType));
+        const isSuperOver = parseInt(inningNum, 10) >= 3;
+        const disableMenuBtn = isSuperOver || controlsDisabled || isMenuOverlayActive || isOverlayRequestPending;
+
+        const menuBtn = document.getElementById('menuOptionsBtn');
+        if (menuBtn) {
+            menuBtn.disabled = disableMenuBtn;
+            menuBtn.style.pointerEvents = disableMenuBtn ? 'none' : 'auto';
+            menuBtn.style.opacity = disableMenuBtn ? '0.6' : '1';
+            menuBtn.setAttribute('aria-disabled', disableMenuBtn ? 'true' : 'false');
+
+            if (isSuperOver) {
+                menuBtn.title = "Menu options are disabled in Super Over";
+            } else if (isMenuOverlayActive) {
+                menuBtn.title = "Stop the active overlay before using Menu Options";
+            } else if (controlsDisabled) {
+                menuBtn.title = "Menu options are disabled while scoring is paused or locked";
+            } else {
+                menuBtn.title = "";
+            }
+        }
+
+        document.querySelectorAll('#menuOptionsModal .overlay-btn').forEach(btn => {
+            if (isMenuOverlayActive || isOverlayRequestPending) {
+                btn.disabled = true;
+            } else if (btn.id === 'targetOverlayBtn') {
+                btn.disabled = controlsDisabled || (inningNum != 2);
+            } else if (btn.id === 'projectedScoreBtn') {
+                btn.disabled = controlsDisabled || (inningNum != 1);
+            } else if (btn.classList.contains('scoring-btn')) {
+                btn.disabled = controlsDisabled;
+            } else {
+                btn.disabled = false;
+            }
+        });
     }
 
     function syncSquadsUI(squads) {
@@ -2320,42 +2354,76 @@ require_once '../../includes/header.php';
         });
     }
 
+    function syncOverlayStateFromCurrentData() {
+        if (!currentData || !currentData.score || !currentData.match_info) return;
+        const s = currentData.score;
+        const isBreak = s.is_break;
+        const isMatchCompleted = (currentData.match_info.status === 'completed');
+        const isMatchFinished = s.is_finished;
+        const isOversCompleted = (parseFloat(s.overs) >= parseFloat(s.total_overs));
+        const isPaused = currentData.match_info.is_paused == 1;
+        const controlsDisabled = isBreak || isMatchCompleted || isMatchFinished || isOversCompleted || isPaused;
+        syncMenuOptionsControls({
+            inningNum: s.inning_number,
+            controlsDisabled,
+            activeOType: currentData.match_info.overlay_type || ''
+        });
+    }
+
+    function setOverlayControlButtonsBusy(busy) {
+        const stopBtn = document.getElementById('stopOverlayBtn');
+        if (stopBtn) stopBtn.disabled = busy;
+    }
+
     function triggerOverlay(type) {
+        const currentOverlay = (currentData && currentData.match_info && currentData.match_info.overlay_type)
+            ? currentData.match_info.overlay_type
+            : '';
+        if (isOverlayRequestPending || MENU_OVERLAY_TYPES.includes(currentOverlay)) {
+            return;
+        }
+
+        isOverlayRequestPending = true;
+        syncOverlayStateFromCurrentData();
+
         const formData = new FormData();
         formData.append('action', 'trigger_overlay');
         formData.append('overlay_type', type);
         sendRequest(formData, () => {
+            if (currentData && currentData.match_info) {
+                currentData.match_info.overlay_type = type;
+            }
             closeModals();
             // Show stop control for certain overlays
-            if (['batting_team', 'bowling_team', 'partnership', 'comparison_graph', 'target', 'projected_score', 'runs_wickets_graph', 'batting_scorecard', 'bowler_scorecard', 'upcoming_matches', 'previous_matches', 'next_match'].includes(type)) {
-                let displayName = 'Overlay';
-                if (type === 'batting_team') displayName = 'Batting Team';
-                else if (type === 'bowling_team') displayName = 'Bowling Team';
-                else if (type === 'partnership') displayName = 'Partnership';
-                else if (type === 'comparison_graph') displayName = 'Comparison Graph';
-                else if (type === 'target') displayName = 'Target';
-                else if (type === 'projected_score') displayName = 'Projected Score';
-                else if (type === 'runs_wickets_graph') displayName = 'Runs & Wickets Graph';
-                else if (type === 'batting_scorecard') displayName = 'Batting Scorecard';
-                else if (type === 'bowler_scorecard') displayName = 'Bowler Scorecard';
-                else if (type === 'upcoming_matches') displayName = 'Upcoming Matches';
-                else if (type === 'previous_matches') displayName = 'Previous Matches';
-                else if (type === 'next_match') displayName = 'Next Match';
-
-                document.getElementById('activeOverlayName').innerText = displayName;
+            if (MENU_OVERLAY_TYPES.includes(type)) {
+                document.getElementById('activeOverlayName').innerText = OVERLAY_DISPLAY_NAMES[type] || 'Overlay';
                 document.getElementById('overlayControl').style.display = 'block';
             } else {
                 alert(type.charAt(0).toUpperCase() + type.slice(1) + ' overlay triggered!');
             }
+        }, () => {
+            isOverlayRequestPending = false;
+            syncOverlayStateFromCurrentData();
         });
     }
 
     function stopOverlay() {
+        if (isOverlayRequestPending) return;
+        isOverlayRequestPending = true;
+        setOverlayControlButtonsBusy(true);
+
         const formData = new FormData();
         formData.append('action', 'trigger_overlay');
         formData.append('overlay_type', 'clear');
         sendRequest(formData, () => {
+            if (currentData && currentData.match_info) {
+                currentData.match_info.overlay_type = 'clear';
+            }
             document.getElementById('overlayControl').style.display = 'none';
+        }, () => {
+            isOverlayRequestPending = false;
+            setOverlayControlButtonsBusy(false);
+            syncOverlayStateFromCurrentData();
         });
     }
 
@@ -2388,6 +2456,17 @@ require_once '../../includes/header.php';
         if (bModal) {
             bModal.addEventListener('show.bs.modal', function () {
                 filterBowlerList(currentData ? currentData.last_over_bowler_id : null);
+            });
+        }
+        const mModal = document.getElementById('menuOptionsModal');
+        if (mModal) {
+            mModal.addEventListener('show.bs.modal', function (e) {
+                const activeOType = (currentData && currentData.match_info && currentData.match_info.overlay_type)
+                    ? currentData.match_info.overlay_type
+                    : '';
+                if (isOverlayRequestPending || MENU_OVERLAY_TYPES.includes(activeOType)) {
+                    e.preventDefault();
+                }
             });
         }
     });

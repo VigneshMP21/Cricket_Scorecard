@@ -233,7 +233,7 @@ if (!isset($_COOKIE['cpt_viewer_id'])) {
     <!-- Innings Break Overlay -->
     <div id="inningsBreakOverlay" class="innings-break-overlay">
         <div class="ib-card">
-            <div class="ib-close" onclick="hideInningsHeader()">&times;</div>
+            <button type="button" class="ib-close" onclick="hideInningsHeader()" aria-label="Close Innings Break Overlay">&times;</button>
             <div class="ib-header">
                 <div id="ibTeamLogo" class="team-logo mb-2"
                     style="margin: 0 auto; width: 100px; height: 100px; background: #fff; border-radius: 50%; padding: 2px; overflow: hidden; display: flex; align-items: center; justify-content: center;">
@@ -278,6 +278,9 @@ if (!isset($_COOKIE['cpt_viewer_id'])) {
                         <div style="font-size: 1rem; text-transform: uppercase; margin-bottom: -5px;">Target</div>
                         <div id="ibTarget">101</div>
                     </div>
+                </div>
+                <div class="ib-footer-actions">
+                    <button type="button" class="ib-close-btn" onclick="hideInningsHeader()">Close</button>
                 </div>
             </div>
         </div>
@@ -4231,30 +4234,62 @@ if (!isset($_COOKIE['cpt_viewer_id'])) {
             `;
         }
 
+        let dismissedInningsBreaks = new Set();
+
+        function getBreakStorageKey(inningNum) {
+            return `cpt_dismissed_ib_${MATCH_ID}_${inningNum}`;
+        }
+
+        function isBreakDismissed(inningNum) {
+            const breakKey = `break_${inningNum}`;
+            if (dismissedInningsBreaks.has(breakKey)) return true;
+            try {
+                return sessionStorage.getItem(getBreakStorageKey(inningNum)) === '1';
+            } catch (e) {
+                return false;
+            }
+        }
+
+        function clearDismissedBreakStates() {
+            dismissedInningsBreaks.clear();
+            try {
+                sessionStorage.removeItem(getBreakStorageKey(1));
+                sessionStorage.removeItem(getBreakStorageKey(3));
+            } catch (e) {}
+        }
+
         function handleInningsBreak(data) {
             const overlay = document.getElementById('inningsBreakOverlay');
             const isBreak = data.score.is_break;
             const currentInning = data.score.inning_number;
             const isFinished = data.score.is_finished;
+            const breakKey = `break_${currentInning}`;
 
             // Auto-open if it's a break and we are in 1st or 3rd innings
             if (isBreak && (currentInning == 1 || currentInning == 3)) {
+                if (isBreakDismissed(currentInning)) {
+                    return;
+                }
                 if (overlay.style.display !== 'flex' && overlay.style.display !== 'block') {
                     // Use OverlayManager to queue it after any wickets/runs (Priority 10 = Lowest)
-                    overlayManager.add('innings_break', `break_${currentInning}`, 10, (done) => {
+                    overlayManager.add('innings_break', breakKey, 10, (done) => {
                         showInningsBreak(data, done);
                     });
                 }
-            } else if (isFinished && (currentInning == 2 || currentInning == 4)) {
-                if (overlay.style.display === 'flex' || overlay.style.display === 'block') {
-                    hideInningsHeader();
-                }
             } else {
-                // Auto-close if next innings started OR if no break
-                // BUT: Wait until breakShowingUntil time has passed
-                if (Date.now() >= breakShowingUntil) {
+                clearDismissedBreakStates();
+
+                if (isFinished && (currentInning == 2 || currentInning == 4)) {
                     if (overlay.style.display === 'flex' || overlay.style.display === 'block') {
                         hideInningsHeader();
+                    }
+                } else {
+                    // Auto-close if next innings started OR if no break
+                    // BUT: Wait until breakShowingUntil time has passed
+                    if (Date.now() >= breakShowingUntil) {
+                        if (overlay.style.display === 'flex' || overlay.style.display === 'block') {
+                            hideInningsHeader();
+                        }
                     }
                 }
             }
@@ -4266,6 +4301,11 @@ if (!isset($_COOKIE['cpt_viewer_id'])) {
             const s = data.score;
             const sc = data.scorecard;
 
+            if (isBreakDismissed(s.inning_number)) {
+                if (done) done();
+                return;
+            }
+
             if (done) inningsBreakCallback = done;
 
             // Set minimum display time (8 seconds)
@@ -4273,7 +4313,13 @@ if (!isset($_COOKIE['cpt_viewer_id'])) {
 
             // Find the current innings data in the scorecard array instead of hardcoding 1
             const currentInnData = (sc && sc.length > 0) ? (sc.find(i => i.inning_number == s.inning_number) || sc[sc.length - 1]) : null;
-            if (!currentInnData) return;
+            if (!currentInnData) {
+                if (done) {
+                    inningsBreakCallback = null;
+                    done();
+                }
+                return;
+            }
 
             document.getElementById('ibLogoImg').src = `../uploads/teams/${m.batting_team_logo}`;
             document.getElementById('ibTeamName').innerText = m.batting_team_name;
@@ -4376,7 +4422,7 @@ if (!isset($_COOKIE['cpt_viewer_id'])) {
             }
             bowlHtml += '</tbody></table></div>';
 
-            // Append bowling summary if not already there
+            // Append bowling summary inside ib-body before footer close button
             const ibBody = document.querySelector('.ib-body');
             const existingBowl = ibBody.querySelector('.bowling-summary-section');
             if (existingBowl) existingBowl.remove();
@@ -4384,19 +4430,50 @@ if (!isset($_COOKIE['cpt_viewer_id'])) {
             const bowlDiv = document.createElement('div');
             bowlDiv.className = 'bowling-summary-section';
             bowlDiv.innerHTML = bowlHtml;
-            ibBody.appendChild(bowlDiv);
+            const footerActions = ibBody.querySelector('.ib-footer-actions');
+            if (footerActions) {
+                ibBody.insertBefore(bowlDiv, footerActions);
+            } else {
+                ibBody.appendChild(bowlDiv);
+            }
 
             document.getElementById('inningsBreakOverlay').style.display = 'block';
         }
 
         function hideInningsHeader() {
-            document.getElementById('inningsBreakOverlay').style.display = 'none';
+            const overlay = document.getElementById('inningsBreakOverlay');
+            if (overlay) {
+                overlay.style.display = 'none';
+            }
+            if (typeof lastInningNum !== 'undefined' && (lastInningNum == 1 || lastInningNum == 3)) {
+                dismissedInningsBreaks.add(`break_${lastInningNum}`);
+                try {
+                    sessionStorage.setItem(getBreakStorageKey(lastInningNum), '1');
+                } catch (e) {}
+            }
             if (inningsBreakCallback) {
                 const callback = inningsBreakCallback;
                 inningsBreakCallback = null;
                 try { callback(); } catch (e) { console.error("Error in innings break callback:", e); }
             }
         }
+
+        // Allow audience to close Innings Break overlay via backdrop click or Escape
+        (function setupInningsBreakDismissHandlers() {
+            const ibOverlay = document.getElementById('inningsBreakOverlay');
+            if (ibOverlay) {
+                ibOverlay.addEventListener('click', function (e) {
+                    if (e.target === ibOverlay) {
+                        hideInningsHeader();
+                    }
+                });
+            }
+            window.addEventListener('keydown', function (e) {
+                if (e.key === 'Escape' && ibOverlay && (ibOverlay.style.display === 'block' || ibOverlay.style.display === 'flex')) {
+                    hideInningsHeader();
+                }
+            });
+        })();
         let lastFaviconUrl = '';
         function setCircularFavicon(url) {
             if (lastFaviconUrl === url) return;
