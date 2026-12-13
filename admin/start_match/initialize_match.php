@@ -28,12 +28,17 @@ try {
         exit();
     }
 
-    // Only update to ongoing if it's currently upcoming
-    if ($match['status'] === 'upcoming') {
-        $stmt = $pdo->prepare("UPDATE matches SET status = 'ongoing', updated_at = NOW() WHERE id = ?");
-        $stmt->execute([$match_id]);
+    // Keep status as 'upcoming' during Toss & Squad Selection;
+    // it only moves to 'ongoing' (Live) when finalized on confirmation.php.
+    if ($match['status'] === 'ongoing' || $match['status'] === 'live') {
+        header("Location: continue_match.php?id=$match_id");
+        exit();
     }
 
+    if ($match['status'] === 'completed') {
+        header("Location: ../../NavBarList/matches.php?error=3");
+        exit();
+    }
 
     // Redirect to toss stage
     header("Location: toss.php?id=$match_id");

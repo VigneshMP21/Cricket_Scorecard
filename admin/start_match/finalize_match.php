@@ -176,10 +176,11 @@ $toss_choice = $setup['toss_choice'];
 try {
     $pdo->beginTransaction();
 
-    // 1. Update Match status and toss details
+    // 1. Update Match status to 'ongoing' (Live) and toss details
     $stmt = $pdo->prepare("
         UPDATE matches 
-        SET toss_winner = ?, 
+        SET status = 'ongoing',
+            toss_winner = ?, 
             toss_decision = ?, 
             updated_at = NOW()
         WHERE id = ?
