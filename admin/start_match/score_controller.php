@@ -156,349 +156,351 @@ $page_title = "Score Controller";
 require_once '../../includes/header.php';
 ?>
 
-<div class="container-fluid py-4 bg-light min-vh-100">
-    <div class="row justify-content-center">
-        <div class="col-xl-10">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
-            <!-- 1. Header Section -->
-            <div class="card border-0 shadow-sm rounded-4 mb-4 overflow-hidden">
-                <div class="card-body p-4 bg-white">
-                    <div class="d-flex justify-content-between align-items-center">
+<div class="sc-console-shell py-3 py-md-4">
+    <div class="container-fluid px-2 px-sm-3 px-xl-4">
+        <div class="row justify-content-center">
+            <div class="col-12 col-xl-11 col-xxl-10">
+
+                <!-- 1. Broadcast Match Strip Header -->
+                <div class="sc-match-banner mb-3 mb-md-4">
+                    <div class="sc-match-banner-inner">
                         <!-- Team 1 -->
-                        <div class="d-flex align-items-center">
-                            <img src="<?= $batting_team_logo ? '/CPT_LEAGUE/uploads/teams/' . $batting_team_logo : '/CPT_LEAGUE/assets/images/default-team.png' ?>"
-                                class="rounded-circle border p-1"
-                                style="width: 60px; height: 60px; object-fit: contain;">
-                            <div class="ms-3">
-                                <h4 class="fw-bold mb-0"><?= htmlspecialchars($batting_team_name) ?></h4>
-                                <span class="badge bg-success">Batting</span>
+                        <div class="sc-team-side sc-team-left">
+                            <div class="sc-logo-ring">
+                                <img src="<?= $batting_team_logo ? '/CPT_LEAGUE/uploads/teams/' . $batting_team_logo : '/CPT_LEAGUE/assets/images/default-team.png' ?>"
+                                    alt="<?= htmlspecialchars($batting_team_name) ?>"
+                                    class="sc-team-logo-img">
+                            </div>
+                            <div class="sc-team-meta">
+                                <h4 class="fw-bold mb-1 sc-team-title"><?= htmlspecialchars($batting_team_name) ?></h4>
+                                <span class="badge sc-role-badge sc-role-batting">Batting</span>
                             </div>
                         </div>
 
-                        <div class="text-center">
-                            <h2 class="fw-bold text-muted">VS</h2>
+                        <div class="sc-vs-divider">
+                            <span class="sc-vs-badge">VS</span>
                         </div>
 
                         <!-- Team 2 -->
-                        <div class="d-flex align-items-center text-end">
-                            <div class="me-3">
-                                <h4 class="fw-bold mb-0"><?= htmlspecialchars($bowling_team_name) ?></h4>
-                                <span class="badge bg-secondary">Bowling</span>
+                        <div class="sc-team-side sc-team-right">
+                            <div class="sc-team-meta text-end">
+                                <h4 class="fw-bold mb-1 sc-team-title"><?= htmlspecialchars($bowling_team_name) ?></h4>
+                                <span class="badge sc-role-badge sc-role-bowling">Bowling</span>
                             </div>
-                            <img src="<?= $bowling_team_logo ? '/CPT_LEAGUE/uploads/teams/' . $bowling_team_logo : '/CPT_LEAGUE/assets/images/default-team.png' ?>"
-                                class="rounded-circle border p-1"
-                                style="width: 60px; height: 60px; object-fit: contain;">
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="row g-4">
-                <div class="col-lg-8">
-                    <!-- 2. Live Score Section -->
-                    <div class="card border-0 shadow-sm rounded-4 mb-4 bg-dark text-white">
-                        <div class="card-body p-4 text-center">
-                            <h6 class="text-uppercase text-white-50 letter-spacing-2">Current Score</h6>
-                            <h1 class="display-1 fw-bold mb-0" id="displayScore">
-                                <?= $current_inning['total_runs'] ?> <span class="text-danger">/
-                                    <?= $current_inning['wickets'] ?></span>
-                            </h1>
-                            <p class="fs-5 text-white-50 mb-0">Overs: <span
-                                    id="displayOvers"><?= $current_inning['overs_bowled'] ?> /
-                                    <?= $match['total_overs'] ?></span></p>
-
-                            <!-- Target Section -->
-                            <div id="targetDisplay" style="<?= $target > 0 ? 'display:block;' : 'display:none;' ?>"
-                                class="mt-3 pt-3 border-top border-secondary">
-                                <h3 class="text-warning fw-bold mb-1">Target: <span
-                                        id="displayTarget"><?= $target ?></span></h3>
-                                <p class="text-white-50 mb-0 fs-5">
-                                    Need <span id="reqRuns" class="text-white fw-bold"><?= $required_runs ?></span> runs
-                                    in
-                                    <span id="reqBalls" class="text-white fw-bold"><?= $balls_remaining ?></span> balls
-                                </p>
-                            </div>
-
-                            <hr class="border-secondary my-4">
-
-                            <div class="row">
-                                <div class="col-6 border-end border-secondary">
-                                    <small class="text-uppercase text-white-50 d-block mb-2">Batting</small>
-                                    <div class="fw-bold fs-4 text-warning" id="battingTeamDisplay">
-                                        <?= htmlspecialchars($batting_team_name) ?>
-                                    </div>
-                                </div>
-                                <div class="col-6">
-                                    <small class="text-uppercase text-white-50 d-block mb-2">To Bat</small>
-                                    <div class="fw-bold fs-4 text-white-50" id="bowlingTeamDisplay">
-                                        <?= htmlspecialchars($bowling_team_name) ?>
-                                    </div>
-                                    <small class="text-white-50">Yet to bat</small>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- 3. Player Display Section -->
-                    <div class="row g-4 mb-4">
-                        <!-- Batting Display -->
-                        <div class="col-md-6">
-                            <div class="card border-0 shadow-sm rounded-4 h-100">
-                                <div class="card-header bg-white border-bottom-0 pt-4 px-4 pb-0">
-                                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-                                        <h5 class="fw-bold mb-0"><i
-                                                class="fas fa-bat-ball text-primary me-2"></i>Batting</h5>
-                                        <div class="d-flex gap-1">
-                                            <button class="btn btn-sm btn-outline-primary scoring-btn"
-                                                data-bs-toggle="modal" data-bs-target="#strikerModal"
-                                                title="Select Striker">
-                                                <i class="fas fa-user-plus"></i> Str
-                                            </button>
-                                            <button class="btn btn-sm btn-outline-primary scoring-btn"
-                                                data-bs-toggle="modal" data-bs-target="#nonStrikerModal"
-                                                title="Select Non-Striker">
-                                                <i class="fas fa-user-plus"></i> Non
-                                            </button>
-                                            <button class="btn btn-sm btn-outline-warning scoring-btn"
-                                                onclick="swapBatters()" title="Change Striker">
-                                                <i class="fas fa-exchange-alt"></i>
-                                            </button>
-                                        </div>
-                                    </div>
-                                </div>
-                                <div class="card-body p-4">
-                                    <div class="mb-3 pb-3 border-bottom">
-                                        <div class="d-flex justify-content-between align-items-center mb-2">
-                                            <small class="text-primary fw-bold text-uppercase">Striker *</small>
-                                            <div class="badge bg-light text-dark border">
-                                                <span id="strRuns"><?= $striker_stats['runs_scored'] ?></span>(<span
-                                                    id="strBalls"><?= $striker_stats['balls_faced'] ?></span>)
-                                            </div>
-                                        </div>
-                                        <div class="d-flex justify-content-between align-items-center">
-                                            <h4 class="fw-bold mb-0 text-dark" id="displayStriker">
-                                                <?= $striker ? htmlspecialchars($striker) : 'Select Striker' ?>
-                                            </h4>
-                                            <div class="small text-muted">
-                                                4s: <span id="str4s"
-                                                    class="fw-bold text-dark"><?= $striker_stats['fours'] ?></span> |
-                                                6s: <span id="str6s"
-                                                    class="fw-bold text-dark"><?= $striker_stats['sixes'] ?></span> |
-                                                SR: <span
-                                                    id="strSR"><?= number_format($striker_stats['strike_rate'], 1) ?></span>
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <div>
-                                        <div class="d-flex justify-content-between align-items-center mb-2">
-                                            <small class="text-muted fw-bold text-uppercase">Non-Striker</small>
-                                            <div class="badge bg-light text-dark border">
-                                                <span
-                                                    id="nonStrRuns"><?= $non_striker_stats['runs_scored'] ?></span>(<span
-                                                    id="nonStrBalls"><?= $non_striker_stats['balls_faced'] ?></span>)
-                                            </div>
-                                        </div>
-                                        <div class="d-flex justify-content-between align-items-center">
-                                            <h4 class="fw-bold mb-0 text-secondary" id="displayNonStriker">
-                                                <?= $non_striker ? htmlspecialchars($non_striker) : 'Select Non-Striker' ?>
-                                            </h4>
-                                            <div class="small text-muted">
-                                                4s: <span id="nonStr4s"
-                                                    class="fw-bold text-dark"><?= $non_striker_stats['fours'] ?></span>
-                                                |
-                                                6s: <span id="nonStr6s"
-                                                    class="fw-bold text-dark"><?= $non_striker_stats['sixes'] ?></span>
-                                                |
-                                                SR: <span
-                                                    id="nonStrSR"><?= number_format($non_striker_stats['strike_rate'], 1) ?></span>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Bowling Display -->
-                        <div class="col-md-6">
-                            <div class="card border-0 shadow-sm rounded-4 h-100">
-                                <div class="card-header bg-white border-bottom-0 pt-4 px-4 pb-0">
-                                    <div class="d-flex justify-content-between align-items-center">
-                                        <h5 class="fw-bold mb-0"><i
-                                                class="fas fa-baseball-ball text-danger me-2"></i>Bowling</h5>
-                                        <button class="btn btn-sm btn-outline-danger rounded-pill scoring-btn"
-                                            data-bs-toggle="modal" data-bs-target="#bowlerModal">
-                                            <i class="fas fa-user-edit me-1"></i>Select Bowler
-                                        </button>
-                                    </div>
-                                </div>
-                                <div class="card-body p-4">
-                                    <div class="mb-3">
-                                        <small class="text-danger d-block text-uppercase fw-bold"
-                                            style="font-size: 0.75rem;">Current Bowler</small>
-                                        <h4 class="fw-bold mb-1 text-dark" id="displayBowler">
-                                            <?= $bowler ? htmlspecialchars($bowler) : 'Select Bowler' ?>
-                                        </h4>
-                                        <div class="text-muted fw-bold">
-                                            <span id="bowlOvers"><?= $bowler_stats['overs_bowled'] ?></span>
-                                            <small>Overs</small> •
-                                            <span id="bowlRuns"><?= $bowler_stats['runs_conceded'] ?></span>
-                                            <small>Runs</small> •
-                                            <span id="bowlWickets"><?= $bowler_stats['wickets_taken'] ?></span>
-                                            <small>Wickets</small>
-                                        </div>
-                                    </div>
-
-                                    <div class="mt-4">
-                                        <small class="text-uppercase text-muted fw-bold" style="font-size: 0.7rem;">This
-                                            Over</small>
-                                        <div class="d-flex gap-2 mt-2 flex-wrap" id="currentOverBubbles">
-                                            <!-- Bubbles -->
-                                            <div class="rounded-circle bg-light border d-flex align-items-center justify-content-center text-muted"
-                                                style="width: 35px; height: 35px;">-</div>
-                                            <div class="rounded-circle bg-light border d-flex align-items-center justify-content-center text-muted"
-                                                style="width: 35px; height: 35px;">-</div>
-                                            <div class="rounded-circle bg-light border d-flex align-items-center justify-content-center text-muted"
-                                                style="width: 35px; height: 35px;">-</div>
-                                            <div class="rounded-circle bg-light border d-flex align-items-center justify-content-center text-muted"
-                                                style="width: 35px; height: 35px;">-</div>
-                                            <div class="rounded-circle bg-light border d-flex align-items-center justify-content-center text-muted"
-                                                style="width: 35px; height: 35px;">-</div>
-                                            <div class="rounded-circle bg-light border d-flex align-items-center justify-content-center text-muted"
-                                                style="width: 35px; height: 35px;">-</div>
-                                        </div>
-                                    </div>
-                                </div>
+                            <div class="sc-logo-ring sc-logo-ring-bowling">
+                                <img src="<?= $bowling_team_logo ? '/CPT_LEAGUE/uploads/teams/' . $bowling_team_logo : '/CPT_LEAGUE/assets/images/default-team.png' ?>"
+                                    alt="<?= htmlspecialchars($bowling_team_name) ?>"
+                                    class="sc-team-logo-img">
                             </div>
                         </div>
                     </div>
                 </div>
 
-                <div class="col-lg-4">
-                    <!-- 4. Score Controller Panel -->
-                    <div class="card border-0 shadow-lg rounded-4 h-100">
-                        <div class="card-header bg-primary text-white p-4">
-                            <h4 class="fw-bold mb-0"><i class="fas fa-gamepad me-2"></i>Controls</h4>
-                        </div>
-                        <div class="card-body p-4">
+                <div class="row g-3 g-lg-4 align-items-start">
+                    <div class="col-lg-8">
+                        <!-- 2. Live Scoreboard Card -->
+                        <div class="sc-scoreboard-card mb-3 mb-md-4">
+                            <div class="sc-scoreboard-body">
+                                <div class="sc-score-top-pill-row">
+                                    <span class="sc-live-console-pill">
+                                        <span class="sc-live-pulse"></span>
+                                        LIVE SCORING
+                                    </span>
+                                    <span class="sc-overs-chip">
+                                        Overs <strong id="displayOvers"><?= $current_inning['overs_bowled'] ?> /
+                                            <?= $match['total_overs'] ?></strong>
+                                    </span>
+                                </div>
 
-                            <!-- Player Selection Controls -->
-                            <!-- Player Selection Controls -->
-                            <!-- Moved to Batting Header -->
+                                <div class="sc-score-hero">
+                                    <div class="sc-score-kicker letter-spacing-2">Current Score</div>
+                                    <h1 class="display-1 fw-bold mb-0 sc-score-value" id="displayScore">
+                                        <?= $current_inning['total_runs'] ?> <span class="text-danger">/
+                                            <?= $current_inning['wickets'] ?></span>
+                                    </h1>
+                                </div>
 
-                            <hr class="my-4">
+                                <!-- Target Section -->
+                                <div id="targetDisplay" style="<?= $target > 0 ? 'display:block;' : 'display:none;' ?>"
+                                    class="sc-target-strip mt-3">
+                                    <div class="sc-target-badge">
+                                        TARGET <span id="displayTarget"><?= $target ?></span>
+                                    </div>
+                                    <p class="sc-target-req mb-0">
+                                        Need <span id="reqRuns" class="text-white fw-bold"><?= $required_runs ?></span> runs in
+                                        <span id="reqBalls" class="text-white fw-bold"><?= $balls_remaining ?></span> balls
+                                    </p>
+                                </div>
 
-                            <!-- Run Buttons -->
-                            <h6 class="fw-bold mb-3">Add Runs</h6>
-                            <div class="row g-2 mb-4">
-                                <div class="col-4"><button
-                                        class="btn btn-light border fw-bold w-100 py-3 fs-4 shadow-sm run-btn scoring-btn"
-                                        onclick="addRuns(0)">0</button></div>
-                                <div class="col-4"><button
-                                        class="btn btn-light border fw-bold w-100 py-3 fs-4 shadow-sm run-btn scoring-btn"
-                                        onclick="addRuns(1)">1</button></div>
-                                <div class="col-4"><button
-                                        class="btn btn-light border fw-bold w-100 py-3 fs-4 shadow-sm run-btn scoring-btn"
-                                        onclick="addRuns(2)">2</button></div>
-                                <div class="col-4"><button
-                                        class="btn btn-light border fw-bold w-100 py-3 fs-4 shadow-sm run-btn scoring-btn"
-                                        onclick="addRuns(3)">3</button></div>
-                                <div class="col-4"><button
-                                        class="btn btn-info text-white fw-bold w-100 py-3 fs-4 shadow-sm run-btn scoring-btn"
-                                        onclick="addRuns(4)">4</button></div>
-                                <div class="col-4"><button
-                                        class="btn btn-success text-white fw-bold w-100 py-3 fs-4 shadow-sm run-btn scoring-btn"
-                                        onclick="addRuns(6)">6</button></div>
-                            </div>
-
-                            <!-- Extras & Wicket -->
-                            <h6 class="fw-bold mb-3">Extras & Dismissal</h6>
-                            <div class="mb-3">
-                                <button class="btn btn-warning w-100 py-2 fw-bold fs-5 text-dark shadow-sm scoring-btn"
-                                    type="button" onclick="openExtraOverlay('wide')">
-                                    <i class="fas fa-plus-circle me-2"></i>Extra Run
-                                </button>
-                            </div>
-
-                            <button class="btn btn-danger w-100 py-3 fw-bold fs-5 shadow rounded-pill scoring-btn"
-                                type="button" onclick="openWicketModal()">
-                                <i class="fas fa-skull-crossbones me-2"></i>WICKET
-                            </button>
-
-                            <!-- Undo & End Match -->
-                            <h6 class="fw-bold mb-2 mt-4 text-secondary">Match Actions</h6>
-                            <div class="d-flex gap-2 mb-2 flex-wrap">
-                                <button id="pauseMatchBtn" class="btn btn-warning flex-grow-1 fw-bold"
-                                    onclick="togglePause()">
-                                    <i class="fas fa-pause me-1"></i>Pause Match
-                                </button>
-                                <button class="btn btn-dark flex-grow-1" onclick="performUndo()"><i
-                                        class="fas fa-undo me-1"></i> Undo</button>
-                                <button class="btn btn-outline-dark flex-grow-1" onclick="stopMatch()">
-                                    <i class="fas fa-stop me-1"></i>Stop Match
-                                </button>
-                                <button id="endMatchBtn" class="btn btn-outline-danger flex-grow-1"
-                                    onclick="endMatch()">Match Completed
-                                </button>
-                                <button id="superOverBtn" class="btn btn-outline-dark flex-grow-1"
-                                    onclick="startSuperOver()" style="display:none;">
-                                    <i class="fas fa-history me-1"></i>Super Over
-                                </button>
-                                <button id="superOver2ndBtn" class="btn btn-outline-dark flex-grow-1"
-                                    onclick="startSuperOver2nd()" style="display:none;" disabled>
-                                    <i class="fas fa-forward me-1"></i>Start Super Over 2nd Innings
-                                </button>
-                                <button id="menuOptionsBtn" class="btn btn-outline-primary flex-grow-1"
-                                    data-bs-toggle="modal" data-bs-target="#menuOptionsModal">
-                                    <i class="fas fa-bars me-1"></i>Menu Options
-                                </button>
-                            </div>
-
-                            <!-- Innings Control -->
-                            <h6 class="fw-bold mb-2 mt-3 text-secondary">Innings Control</h6>
-                            <div class="d-grid gap-2">
-                                <button id="endInningsBtn" class="btn btn-warning fw-bold" onclick="endInnings()"
-                                    disabled>
-                                    <i class="fas fa-stop-circle me-1"></i> End Innings
-                                </button>
-                                <button id="startSecondInningsBtn" class="btn btn-success fw-bold"
-                                    onclick="startSecondInnings()" disabled>
-                                    <i class="fas fa-play-circle me-1"></i> Start 2nd Innings
-                                </button>
-                            </div>
-
-                            <!-- Live Voice Commentary -->
-                            <div class="commentary-control-card mt-4" id="commentaryControlCard">
-                                <div class="d-flex align-items-start justify-content-between gap-3 mb-3">
-                                    <div>
-                                        <div class="commentary-kicker">Live Voice Commentary</div>
-                                        <div class="commentary-status-line">
-                                            <span class="commentary-dot" id="commentaryDot"></span>
-                                            <span id="commentaryStatusText">Offline</span>
+                                <div class="sc-innings-split mt-3 mt-md-4">
+                                    <div class="sc-split-col sc-split-batting">
+                                        <small class="sc-split-label">Batting Now</small>
+                                        <div class="fw-bold sc-split-team sc-split-team-bat" id="battingTeamDisplay">
+                                            <?= htmlspecialchars($batting_team_name) ?>
                                         </div>
                                     </div>
-                                    <span class="commentary-live-pill" id="commentaryLivePill">STANDBY</span>
-                                </div>
-                                <div class="commentary-meta-grid">
-                                    <div>
-                                        <span>Viewers</span>
-                                        <strong id="commentaryViewerCount">0</strong>
-                                    </div>
-                                    <div>
-                                        <span>Mic</span>
-                                        <strong id="commentaryMicState">Off</strong>
+                                    <div class="sc-split-divider"></div>
+                                    <div class="sc-split-col sc-split-bowling">
+                                        <small class="sc-split-label">Fielding / To Bat</small>
+                                        <div class="fw-bold sc-split-team sc-split-team-bowl" id="bowlingTeamDisplay">
+                                            <?= htmlspecialchars($bowling_team_name) ?>
+                                        </div>
                                     </div>
                                 </div>
-                                <div class="d-grid gap-2 mt-3">
-                                    <button id="commentaryToggleBtn" class="btn btn-success fw-bold" type="button"
-                                        onclick="liveCommentaryBroadcaster.toggle()" aria-pressed="false">
-                                        <i class="fas fa-microphone me-1"></i>Start Live Commentary
+                            </div>
+                        </div>
+
+                        <!-- 3. Player Telemetry Section -->
+                        <div class="row g-3 g-md-4">
+                            <!-- Batting Display -->
+                            <div class="col-md-6">
+                                <div class="sc-panel-card sc-panel-batting h-100">
+                                    <div class="sc-panel-header">
+                                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                            <h5 class="fw-bold mb-0 sc-panel-title">
+                                                <span class="sc-icon-chip sc-icon-chip-bat"><i class="fas fa-bat-ball"></i></span>
+                                                Batting
+                                            </h5>
+                                            <div class="d-flex gap-1 sc-panel-actions">
+                                                <button class="btn btn-sm sc-mini-btn sc-mini-btn-primary scoring-btn"
+                                                    data-bs-toggle="modal" data-bs-target="#strikerModal"
+                                                    title="Select Striker">
+                                                    <i class="fas fa-user-plus"></i> Str
+                                                </button>
+                                                <button class="btn btn-sm sc-mini-btn sc-mini-btn-primary scoring-btn"
+                                                    data-bs-toggle="modal" data-bs-target="#nonStrikerModal"
+                                                    title="Select Non-Striker">
+                                                    <i class="fas fa-user-plus"></i> Non
+                                                </button>
+                                                <button class="btn btn-sm sc-mini-btn sc-mini-btn-gold scoring-btn"
+                                                    onclick="swapBatters()" title="Change Striker">
+                                                    <i class="fas fa-exchange-alt"></i>
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="sc-panel-body">
+                                        <!-- Striker Box -->
+                                        <div class="sc-batter-slot sc-batter-striker mb-3">
+                                            <div class="d-flex justify-content-between align-items-center mb-1 gap-2">
+                                                <span class="sc-slot-tag sc-slot-tag-active">Striker *</span>
+                                                <div class="sc-score-pill sc-score-pill-active">
+                                                    <span id="strRuns"><?= $striker_stats['runs_scored'] ?></span>(<span
+                                                        id="strBalls"><?= $striker_stats['balls_faced'] ?></span>)
+                                                </div>
+                                            </div>
+                                            <div class="sc-batter-row">
+                                                <h4 class="fw-bold mb-0 sc-player-name" id="displayStriker">
+                                                    <?= $striker ? htmlspecialchars($striker) : 'Select Striker' ?>
+                                                </h4>
+                                                <div class="sc-stat-chips">
+                                                    <span class="sc-stat-chip">4s <strong id="str4s"><?= $striker_stats['fours'] ?></strong></span>
+                                                    <span class="sc-stat-chip">6s <strong id="str6s"><?= $striker_stats['sixes'] ?></strong></span>
+                                                    <span class="sc-stat-chip">SR <strong id="strSR"><?= number_format($striker_stats['strike_rate'], 1) ?></strong></span>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <!-- Non-Striker Box -->
+                                        <div class="sc-batter-slot sc-batter-nonstriker">
+                                            <div class="d-flex justify-content-between align-items-center mb-1 gap-2">
+                                                <span class="sc-slot-tag">Non-Striker</span>
+                                                <div class="sc-score-pill">
+                                                    <span id="nonStrRuns"><?= $non_striker_stats['runs_scored'] ?></span>(<span
+                                                        id="nonStrBalls"><?= $non_striker_stats['balls_faced'] ?></span>)
+                                                </div>
+                                            </div>
+                                            <div class="sc-batter-row">
+                                                <h4 class="fw-bold mb-0 sc-player-name sc-player-name-secondary" id="displayNonStriker">
+                                                    <?= $non_striker ? htmlspecialchars($non_striker) : 'Select Non-Striker' ?>
+                                                </h4>
+                                                <div class="sc-stat-chips">
+                                                    <span class="sc-stat-chip">4s <strong id="nonStr4s"><?= $non_striker_stats['fours'] ?></strong></span>
+                                                    <span class="sc-stat-chip">6s <strong id="nonStr6s"><?= $non_striker_stats['sixes'] ?></strong></span>
+                                                    <span class="sc-stat-chip">SR <strong id="nonStrSR"><?= number_format($non_striker_stats['strike_rate'], 1) ?></strong></span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Bowling Display -->
+                            <div class="col-md-6">
+                                <div class="sc-panel-card sc-panel-bowling h-100">
+                                    <div class="sc-panel-header">
+                                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                            <h5 class="fw-bold mb-0 sc-panel-title">
+                                                <span class="sc-icon-chip sc-icon-chip-bowl"><i class="fas fa-baseball-ball"></i></span>
+                                                Bowling
+                                            </h5>
+                                            <button class="btn btn-sm sc-mini-btn sc-mini-btn-danger rounded-pill scoring-btn"
+                                                data-bs-toggle="modal" data-bs-target="#bowlerModal">
+                                                <i class="fas fa-user-edit me-1"></i>Select Bowler
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <div class="sc-panel-body d-flex flex-column justify-content-between">
+                                        <div>
+                                            <span class="sc-slot-tag sc-slot-tag-bowl mb-1 d-inline-block">Current Bowler</span>
+                                            <h4 class="fw-bold mb-3 sc-player-name" id="displayBowler">
+                                                <?= $bowler ? htmlspecialchars($bowler) : 'Select Bowler' ?>
+                                            </h4>
+                                            <div class="sc-bowler-figures">
+                                                <div class="sc-figure-box">
+                                                    <strong id="bowlOvers"><?= $bowler_stats['overs_bowled'] ?></strong>
+                                                    <span>Overs</span>
+                                                </div>
+                                                <div class="sc-figure-box">
+                                                    <strong id="bowlRuns"><?= $bowler_stats['runs_conceded'] ?></strong>
+                                                    <span>Runs</span>
+                                                </div>
+                                                <div class="sc-figure-box sc-figure-box-wkt">
+                                                    <strong id="bowlWickets"><?= $bowler_stats['wickets_taken'] ?></strong>
+                                                    <span>Wickets</span>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <div class="sc-this-over-box mt-3">
+                                            <small class="sc-this-over-label">This Over</small>
+                                            <div class="d-flex gap-2 mt-2 flex-wrap" id="currentOverBubbles">
+                                                <!-- Bubbles -->
+                                                <div class="current-over-ball border d-flex align-items-center justify-content-center text-muted">-</div>
+                                                <div class="current-over-ball border d-flex align-items-center justify-content-center text-muted">-</div>
+                                                <div class="current-over-ball border d-flex align-items-center justify-content-center text-muted">-</div>
+                                                <div class="current-over-ball border d-flex align-items-center justify-content-center text-muted">-</div>
+                                                <div class="current-over-ball border d-flex align-items-center justify-content-center text-muted">-</div>
+                                                <div class="current-over-ball border d-flex align-items-center justify-content-center text-muted">-</div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="col-lg-4">
+                        <!-- 4. Score Controller Panel -->
+                        <div class="sc-controls-card">
+                            <div class="sc-controls-header">
+                                <div class="d-flex align-items-center justify-content-between">
+                                    <h4 class="fw-bold mb-0 sc-controls-title">
+                                        <i class="fas fa-gamepad me-2"></i>Controls
+                                    </h4>
+                                    <span class="sc-controls-kicker">SCORING PAD</span>
+                                </div>
+                            </div>
+                            <div class="sc-controls-body">
+
+                                <!-- Run Buttons -->
+                                <div class="sc-section-label">Add Runs</div>
+                                <div class="sc-run-pad mb-4">
+                                    <button class="btn sc-run-key run-btn scoring-btn" onclick="addRuns(0)">0</button>
+                                    <button class="btn sc-run-key run-btn scoring-btn" onclick="addRuns(1)">1</button>
+                                    <button class="btn sc-run-key run-btn scoring-btn" onclick="addRuns(2)">2</button>
+                                    <button class="btn sc-run-key run-btn scoring-btn" onclick="addRuns(3)">3</button>
+                                    <button class="btn sc-run-key sc-run-key-4 run-btn scoring-btn" onclick="addRuns(4)">4</button>
+                                    <button class="btn sc-run-key sc-run-key-6 run-btn scoring-btn" onclick="addRuns(6)">6</button>
+                                </div>
+
+                                <!-- Extras & Wicket -->
+                                <div class="sc-section-label">Extras & Dismissal</div>
+                                <div class="d-grid gap-2 mb-4">
+                                    <button class="btn btn-warning sc-extra-trigger-btn w-100 fw-bold scoring-btn"
+                                        type="button" onclick="openExtraOverlay('wide')">
+                                        <span class="d-inline-flex align-items-center justify-content-center gap-2">
+                                            <i class="fas fa-plus-circle"></i>
+                                            <span>Extra Run</span>
+                                        </span>
+                                        <small class="sc-extra-subtag">WD • NB • LB • Throw Bye</small>
+                                    </button>
+                                    <button class="btn btn-danger sc-wicket-trigger-btn w-100 fw-bold scoring-btn"
+                                        type="button" onclick="openWicketModal()">
+                                        <i class="fas fa-skull-crossbones me-2"></i>WICKET
                                     </button>
                                 </div>
-                                <div class="small text-muted mt-2" id="commentaryRoomText">Click start and allow
-                                    microphone permission.</div>
-                            </div>
 
+                                <!-- Undo & End Match -->
+                                <div class="sc-section-label">Match Actions</div>
+                                <div class="sc-actions-grid mb-4">
+                                    <button id="pauseMatchBtn" class="btn btn-warning sc-action-btn sc-action-pause fw-bold"
+                                        onclick="togglePause()">
+                                        <i class="fas fa-pause me-1"></i>Pause Match
+                                    </button>
+                                    <button class="btn btn-dark sc-action-btn fw-bold" onclick="performUndo()">
+                                        <i class="fas fa-undo me-1"></i>Undo
+                                    </button>
+                                    <button class="btn btn-outline-dark sc-action-btn fw-bold" onclick="stopMatch()">
+                                        <i class="fas fa-stop me-1"></i>Stop Match
+                                    </button>
+                                    <button id="endMatchBtn" class="btn btn-outline-danger sc-action-btn fw-bold"
+                                        onclick="endMatch()">Match Completed
+                                    </button>
+                                    <button id="superOverBtn" class="btn btn-outline-dark sc-action-btn sc-action-full fw-bold"
+                                        onclick="startSuperOver()" style="display:none;">
+                                        <i class="fas fa-history me-1"></i>Super Over
+                                    </button>
+                                    <button id="superOver2ndBtn" class="btn btn-outline-dark sc-action-btn sc-action-full fw-bold"
+                                        onclick="startSuperOver2nd()" style="display:none;" disabled>
+                                        <i class="fas fa-forward me-1"></i>Start Super Over 2nd Innings
+                                    </button>
+                                    <button id="menuOptionsBtn" class="btn btn-outline-primary sc-action-btn sc-action-full sc-action-menu fw-bold"
+                                        data-bs-toggle="modal" data-bs-target="#menuOptionsModal">
+                                        <i class="fas fa-bars me-1"></i>Menu Options
+                                    </button>
+                                </div>
+
+                                <!-- Innings Control -->
+                                <div class="sc-section-label">Innings Control</div>
+                                <div class="d-grid gap-2 mb-4">
+                                    <button id="endInningsBtn" class="btn btn-warning sc-innings-btn fw-bold" onclick="endInnings()"
+                                        disabled>
+                                        <i class="fas fa-stop-circle me-1"></i> End Innings
+                                    </button>
+                                    <button id="startSecondInningsBtn" class="btn btn-success sc-innings-btn fw-bold"
+                                        onclick="startSecondInnings()" disabled>
+                                        <i class="fas fa-play-circle me-1"></i> Start 2nd Innings
+                                    </button>
+                                </div>
+
+                                <!-- Live Voice Commentary -->
+                                <div class="commentary-control-card" id="commentaryControlCard">
+                                    <div class="d-flex align-items-start justify-content-between gap-3 mb-3">
+                                        <div>
+                                            <div class="commentary-kicker">Live Voice Commentary</div>
+                                            <div class="commentary-status-line">
+                                                <span class="commentary-dot" id="commentaryDot"></span>
+                                                <span id="commentaryStatusText">Offline</span>
+                                            </div>
+                                        </div>
+                                        <span class="commentary-live-pill" id="commentaryLivePill">STANDBY</span>
+                                    </div>
+                                    <div class="commentary-meta-grid">
+                                        <div>
+                                            <span>Viewers</span>
+                                            <strong id="commentaryViewerCount">0</strong>
+                                        </div>
+                                        <div>
+                                            <span>Mic</span>
+                                            <strong id="commentaryMicState">Off</strong>
+                                        </div>
+                                    </div>
+                                    <div class="d-grid gap-2 mt-3">
+                                        <button id="commentaryToggleBtn" class="btn btn-success fw-bold" type="button"
+                                            onclick="liveCommentaryBroadcaster.toggle()" aria-pressed="false">
+                                            <i class="fas fa-microphone me-1"></i>Start Live Commentary
+                                        </button>
+                                    </div>
+                                    <div class="small text-muted mt-2" id="commentaryRoomText">Click start and allow
+                                        microphone permission.</div>
+                                </div>
+
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -831,14 +833,14 @@ require_once '../../includes/header.php';
     </div>
 </div>
 <!-- Overlay Control Alert -->
-<div id="overlayControl" class="alert alert-warning position-fixed bottom-0 end-0 m-3 shadow-lg"
-    style="display:none; z-index: 1060; min-width: 300px;">
-    <div class="d-flex align-items-center justify-content-between">
-        <div>
+<div id="overlayControl" class="alert alert-warning position-fixed bottom-0 end-0 m-3 shadow-lg sc-overlay-toast"
+    style="display:none; z-index: 1060;">
+    <div class="d-flex align-items-center justify-content-between gap-3">
+        <div class="sc-overlay-toast-text">
             <i class="fas fa-broadcast-tower me-2"></i>
             <strong id="activeOverlayName">Overlay</strong> is active
         </div>
-        <button id="stopOverlayBtn" type="button" class="btn btn-danger btn-sm fw-bold" onclick="stopOverlay()">
+        <button id="stopOverlayBtn" type="button" class="btn btn-danger btn-sm fw-bold flex-shrink-0" onclick="stopOverlay()">
             <i class="fas fa-stop me-1"></i> STOP
         </button>
     </div>
@@ -2650,13 +2652,827 @@ require_once '../../includes/header.php';
 </script>
 
 <style>
-    #menuOptionsModal .modal-dialog {
-        max-width: 680px;
+    :root {
+        --sc-navy: #0b1628;
+        --sc-navy-mid: #13223b;
+        --sc-stadium-black: #060d19;
+        --sc-green: #087f5b;
+        --sc-green-bright: #10b981;
+        --sc-gold: #d4a843;
+        --sc-gold-soft: rgba(212, 168, 67, 0.16);
+        --sc-surface: #ffffff;
+        --sc-surface-soft: #f8fafc;
+        --sc-border: #e2e8f0;
+        --sc-text: #0f172a;
+        --sc-muted: #64748b;
     }
 
-    #menuOptionsModal .modal-content {
+    .sc-console-shell {
+        background:
+            radial-gradient(circle at 12% 0%, rgba(8, 127, 91, 0.08) 0%, transparent 40%),
+            radial-gradient(circle at 88% 8%, rgba(212, 168, 67, 0.1) 0%, transparent 36%),
+            linear-gradient(180deg, #eef3f8 0%, #f8fafc 45%, #edf2f7 100%);
+        color: var(--sc-text);
+        font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+        min-height: 100vh;
+        overflow-x: hidden;
+    }
+
+    /* 1. Broadcast Match Strip Header */
+    .sc-match-banner {
+        background: linear-gradient(135deg, var(--sc-stadium-black) 0%, var(--sc-navy) 52%, var(--sc-navy-mid) 100%);
+        border: 1px solid rgba(212, 168, 67, 0.28);
+        border-radius: 20px;
+        box-shadow: 0 14px 34px rgba(11, 22, 40, 0.16);
         overflow: hidden;
-        box-shadow: 0 18px 45px rgba(15, 23, 42, 0.24);
+        position: relative;
+    }
+
+    .sc-match-banner::before {
+        background: linear-gradient(90deg, transparent 0%, rgba(212, 168, 67, 0.72) 50%, transparent 100%);
+        content: "";
+        height: 2px;
+        left: 0;
+        position: absolute;
+        top: 0;
+        width: 100%;
+    }
+
+    .sc-match-banner::after {
+        background: repeating-linear-gradient(
+            -55deg,
+            rgba(255, 255, 255, 0.025) 0px,
+            rgba(255, 255, 255, 0.025) 14px,
+            transparent 14px,
+            transparent 32px
+        );
+        content: "";
+        inset: 0;
+        pointer-events: none;
+        position: absolute;
+    }
+
+    .sc-match-banner-inner {
+        align-items: center;
+        display: grid;
+        gap: 16px;
+        grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+        padding: 18px 24px;
+        position: relative;
+        z-index: 1;
+    }
+
+    .sc-team-side {
+        align-items: center;
+        display: flex;
+        gap: 14px;
+        min-width: 0;
+    }
+
+    .sc-team-right {
+        justify-content: flex-end;
+    }
+
+    .sc-logo-ring {
+        align-items: center;
+        background: rgba(255, 255, 255, 0.96);
+        border: 2.5px solid var(--sc-gold);
+        border-radius: 50%;
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.28);
+        display: flex;
+        flex-shrink: 0;
+        height: 60px;
+        justify-content: center;
+        overflow: hidden;
+        padding: 4px;
+        width: 60px;
+    }
+
+    .sc-logo-ring-bowling {
+        border-color: rgba(148, 163, 184, 0.75);
+    }
+
+    .sc-team-logo-img {
+        height: 100%;
+        object-fit: contain;
+        width: 100%;
+    }
+
+    .sc-team-meta {
+        min-width: 0;
+    }
+
+    .sc-team-title {
+        color: #ffffff;
+        font-family: 'Barlow Condensed', sans-serif;
+        font-size: clamp(1.15rem, 2.2vw, 1.55rem);
+        letter-spacing: 0.03em;
+        line-height: 1.08;
+        overflow-wrap: anywhere;
+        text-transform: uppercase;
+    }
+
+    .sc-role-badge {
+        border-radius: 999px;
+        font-size: 0.68rem;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+        padding: 4px 10px;
+        text-transform: uppercase;
+    }
+
+    .sc-role-batting {
+        background: rgba(16, 185, 129, 0.22);
+        border: 1px solid rgba(52, 211, 153, 0.45);
+        color: #6ee7b7;
+    }
+
+    .sc-role-bowling {
+        background: rgba(148, 163, 184, 0.16);
+        border: 1px solid rgba(148, 163, 184, 0.32);
+        color: #cbd5e1;
+    }
+
+    .sc-vs-divider {
+        display: flex;
+        justify-content: center;
+    }
+
+    .sc-vs-badge {
+        align-items: center;
+        background: linear-gradient(135deg, var(--sc-gold) 0%, #b78726 100%);
+        border: 2px solid rgba(255, 255, 255, 0.25);
+        border-radius: 12px;
+        box-shadow: 0 6px 16px rgba(212, 168, 67, 0.35);
+        color: #091322;
+        display: inline-flex;
+        font-family: 'Barlow Condensed', sans-serif;
+        font-size: 1.1rem;
+        font-weight: 800;
+        height: 40px;
+        justify-content: center;
+        letter-spacing: 0.08em;
+        width: 48px;
+    }
+
+    /* 2. Master Scoreboard Card */
+    .sc-scoreboard-card {
+        background:
+            radial-gradient(circle at 50% 0%, rgba(8, 127, 91, 0.24) 0%, transparent 62%),
+            linear-gradient(155deg, #07101e 0%, #0d1a30 58%, #091426 100%);
+        border: 1px solid rgba(212, 168, 67, 0.24);
+        border-radius: 22px;
+        box-shadow: 0 20px 44px rgba(11, 22, 40, 0.2);
+        color: #ffffff;
+        overflow: hidden;
+        position: relative;
+    }
+
+    .sc-scoreboard-body {
+        padding: 22px 26px 24px;
+        text-align: center;
+    }
+
+    .sc-score-top-pill-row {
+        align-items: center;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        justify-content: space-between;
+        margin-bottom: 14px;
+    }
+
+    .sc-live-console-pill {
+        align-items: center;
+        background: rgba(16, 185, 129, 0.14);
+        border: 1px solid rgba(52, 211, 153, 0.38);
+        border-radius: 999px;
+        color: #6ee7b7;
+        display: inline-flex;
+        font-size: 0.72rem;
+        font-weight: 800;
+        gap: 7px;
+        letter-spacing: 0.1em;
+        padding: 5px 12px;
+    }
+
+    .sc-live-pulse {
+        animation: commentaryPulse 1.5s infinite;
+        background: #34d399;
+        border-radius: 50%;
+        display: inline-block;
+        height: 7px;
+        width: 7px;
+    }
+
+    .sc-overs-chip {
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid rgba(255, 255, 255, 0.15);
+        border-radius: 999px;
+        color: #cbd5e1;
+        font-size: 0.84rem;
+        font-weight: 600;
+        padding: 5px 14px;
+    }
+
+    .sc-overs-chip strong {
+        color: #ffffff;
+        font-variant-numeric: tabular-nums;
+        margin-left: 4px;
+    }
+
+    .sc-score-kicker {
+        color: #94a3b8;
+        font-size: 0.74rem;
+        font-weight: 700;
+        letter-spacing: 0.16em;
+        margin-bottom: 2px;
+        text-transform: uppercase;
+    }
+
+    .sc-score-value {
+        color: #ffffff;
+        font-family: 'Barlow Condensed', sans-serif;
+        font-size: clamp(3.4rem, 7vw, 5.2rem);
+        font-variant-numeric: tabular-nums;
+        letter-spacing: 0.01em;
+        line-height: 0.94;
+        text-shadow: 0 8px 26px rgba(0, 0, 0, 0.35);
+    }
+
+    .sc-score-value .text-danger {
+        color: #fb7185 !important;
+    }
+
+    .sc-target-strip {
+        align-items: center;
+        background: linear-gradient(90deg, rgba(212, 168, 67, 0.14), rgba(212, 168, 67, 0.06));
+        border: 1px solid rgba(212, 168, 67, 0.34);
+        border-radius: 14px;
+        display: inline-flex;
+        flex-wrap: wrap;
+        gap: 10px 14px;
+        justify-content: center;
+        padding: 9px 18px;
+    }
+
+    .sc-target-badge {
+        background: var(--sc-gold);
+        border-radius: 8px;
+        color: #091322;
+        font-family: 'Barlow Condensed', sans-serif;
+        font-size: 1.05rem;
+        font-weight: 800;
+        letter-spacing: 0.06em;
+        padding: 2px 10px;
+    }
+
+    .sc-target-req {
+        color: #e2e8f0;
+        font-size: 0.94rem;
+        font-weight: 500;
+    }
+
+    .sc-innings-split {
+        align-items: center;
+        background: rgba(255, 255, 255, 0.045);
+        border: 1px solid rgba(255, 255, 255, 0.09);
+        border-radius: 16px;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr);
+        padding: 12px 16px;
+    }
+
+    .sc-split-divider {
+        background: rgba(255, 255, 255, 0.14);
+        height: 36px;
+    }
+
+    .sc-split-col {
+        min-width: 0;
+        padding: 0 10px;
+    }
+
+    .sc-split-label {
+        color: #94a3b8;
+        display: block;
+        font-size: 0.7rem;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        margin-bottom: 3px;
+        text-transform: uppercase;
+    }
+
+    .sc-split-team {
+        font-family: 'Barlow Condensed', sans-serif;
+        font-size: 1.3rem;
+        letter-spacing: 0.03em;
+        line-height: 1.1;
+        overflow-wrap: anywhere;
+        text-transform: uppercase;
+    }
+
+    .sc-split-team-bat {
+        color: var(--sc-gold);
+    }
+
+    .sc-split-team-bowl {
+        color: #cbd5e1;
+    }
+
+    /* 3. Batting & Bowling Telemetry Cards */
+    .sc-panel-card {
+        background: var(--sc-surface);
+        border: 1px solid var(--sc-border);
+        border-radius: 18px;
+        box-shadow: 0 10px 28px rgba(15, 23, 42, 0.06);
+        overflow: hidden;
+        position: relative;
+    }
+
+    .sc-panel-batting::before,
+    .sc-panel-bowling::before {
+        content: "";
+        display: block;
+        height: 3px;
+        width: 100%;
+    }
+
+    .sc-panel-batting::before {
+        background: linear-gradient(90deg, var(--sc-green), #2563eb);
+    }
+
+    .sc-panel-bowling::before {
+        background: linear-gradient(90deg, #e11d48, #f97316);
+    }
+
+    .sc-panel-header {
+        background: #ffffff;
+        border-bottom: 1px solid #f1f5f9;
+        padding: 16px 20px 14px;
+    }
+
+    .sc-panel-title {
+        align-items: center;
+        color: var(--sc-navy);
+        display: inline-flex;
+        font-size: 1.04rem;
+        gap: 9px;
+    }
+
+    .sc-icon-chip {
+        align-items: center;
+        border-radius: 10px;
+        display: inline-flex;
+        font-size: 0.85rem;
+        height: 32px;
+        justify-content: center;
+        width: 32px;
+    }
+
+    .sc-icon-chip-bat {
+        background: rgba(8, 127, 91, 0.12);
+        color: var(--sc-green);
+    }
+
+    .sc-icon-chip-bowl {
+        background: rgba(225, 29, 72, 0.11);
+        color: #e11d48;
+    }
+
+    .sc-mini-btn {
+        border-radius: 9px;
+        font-size: 0.76rem;
+        font-weight: 700;
+        padding: 5px 10px;
+        transition: all 0.2s ease;
+    }
+
+    .sc-mini-btn-primary {
+        background: #f1f5f9;
+        border: 1px solid #cbd5e1;
+        color: var(--sc-navy);
+    }
+
+    .sc-mini-btn-primary:hover {
+        background: var(--sc-navy);
+        border-color: var(--sc-navy);
+        color: #ffffff;
+    }
+
+    .sc-mini-btn-gold {
+        background: rgba(212, 168, 67, 0.16);
+        border: 1px solid rgba(212, 168, 67, 0.45);
+        color: #92670d;
+    }
+
+    .sc-mini-btn-gold:hover {
+        background: var(--sc-gold);
+        color: #0b1628;
+    }
+
+    .sc-mini-btn-danger {
+        background: rgba(225, 29, 72, 0.08);
+        border: 1px solid rgba(225, 29, 72, 0.35);
+        color: #be123c;
+    }
+
+    .sc-mini-btn-danger:hover {
+        background: #e11d48;
+        color: #ffffff;
+    }
+
+    .sc-panel-body {
+        padding: 18px 20px 20px;
+    }
+
+    .sc-batter-slot {
+        border: 1px solid #e2e8f0;
+        border-radius: 14px;
+        padding: 13px 14px;
+        transition: border-color 0.2s ease;
+    }
+
+    .sc-batter-striker {
+        background: linear-gradient(135deg, rgba(8, 127, 91, 0.06) 0%, rgba(255, 255, 255, 1) 100%);
+        border-color: rgba(8, 127, 91, 0.32);
+    }
+
+    .sc-batter-nonstriker {
+        background: #f8fafc;
+    }
+
+    .sc-slot-tag {
+        color: var(--sc-muted);
+        font-size: 0.7rem;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+    }
+
+    .sc-slot-tag-active {
+        color: var(--sc-green);
+    }
+
+    .sc-slot-tag-bowl {
+        color: #be123c;
+    }
+
+    .sc-score-pill {
+        background: #ffffff;
+        border: 1px solid #cbd5e1;
+        border-radius: 999px;
+        color: var(--sc-navy);
+        font-family: 'Barlow Condensed', sans-serif;
+        font-size: 1rem;
+        font-variant-numeric: tabular-nums;
+        font-weight: 700;
+        padding: 2px 11px;
+    }
+
+    .sc-score-pill-active {
+        background: var(--sc-green);
+        border-color: var(--sc-green);
+        color: #ffffff;
+    }
+
+    .sc-batter-row {
+        align-items: center;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 12px;
+        justify-content: space-between;
+        margin-top: 4px;
+    }
+
+    .sc-player-name {
+        color: var(--sc-navy);
+        font-size: 1.08rem;
+        line-height: 1.2;
+        overflow-wrap: anywhere;
+    }
+
+    .sc-player-name-secondary {
+        color: #334155;
+    }
+
+    .sc-stat-chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+
+    .sc-stat-chip {
+        background: rgba(15, 23, 42, 0.045);
+        border-radius: 7px;
+        color: var(--sc-muted);
+        font-size: 0.72rem;
+        font-weight: 600;
+        padding: 3px 7px;
+    }
+
+    .sc-stat-chip strong {
+        color: var(--sc-navy);
+        font-variant-numeric: tabular-nums;
+        margin-left: 2px;
+    }
+
+    .sc-bowler-figures {
+        display: grid;
+        gap: 8px;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .sc-figure-box {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        padding: 10px 8px;
+        text-align: center;
+    }
+
+    .sc-figure-box strong {
+        color: var(--sc-navy);
+        display: block;
+        font-family: 'Barlow Condensed', sans-serif;
+        font-size: 1.35rem;
+        font-variant-numeric: tabular-nums;
+        line-height: 1.05;
+    }
+
+    .sc-figure-box span {
+        color: var(--sc-muted);
+        font-size: 0.68rem;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+    }
+
+    .sc-figure-box-wkt {
+        background: rgba(225, 29, 72, 0.05);
+        border-color: rgba(225, 29, 72, 0.22);
+    }
+
+    .sc-figure-box-wkt strong {
+        color: #be123c;
+    }
+
+    .sc-this-over-box {
+        background: #f8fafc;
+        border: 1px dashed #cbd5e1;
+        border-radius: 14px;
+        padding: 12px 14px;
+    }
+
+    .sc-this-over-label {
+        color: var(--sc-muted);
+        font-size: 0.7rem;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+    }
+
+    /* 4. Score Controller Command Center */
+    .sc-controls-card {
+        background: var(--sc-surface);
+        border: 1px solid var(--sc-border);
+        border-radius: 20px;
+        box-shadow: 0 18px 40px rgba(15, 23, 42, 0.09);
+        overflow: hidden;
+    }
+
+    .sc-controls-header {
+        background: linear-gradient(135deg, var(--sc-navy) 0%, #172a4a 100%);
+        border-bottom: 2px solid rgba(212, 168, 67, 0.45);
+        color: #ffffff;
+        padding: 18px 22px;
+    }
+
+    .sc-controls-title {
+        font-size: 1.12rem;
+        letter-spacing: 0.02em;
+    }
+
+    .sc-controls-title i {
+        color: var(--sc-gold);
+    }
+
+    .sc-controls-kicker {
+        background: rgba(212, 168, 67, 0.16);
+        border: 1px solid rgba(212, 168, 67, 0.35);
+        border-radius: 999px;
+        color: #fcd34d;
+        font-size: 0.65rem;
+        font-weight: 800;
+        letter-spacing: 0.1em;
+        padding: 4px 10px;
+    }
+
+    .sc-controls-body {
+        padding: 20px;
+    }
+
+    .sc-section-label {
+        color: var(--sc-muted);
+        font-size: 0.72rem;
+        font-weight: 800;
+        letter-spacing: 0.09em;
+        margin-bottom: 10px;
+        text-transform: uppercase;
+    }
+
+    .sc-run-pad {
+        display: grid;
+        gap: 10px;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .sc-run-key {
+        background: #f8fafc;
+        border: 1px solid #dbe3ee;
+        border-radius: 14px;
+        box-shadow: 0 3px 0 #cbd5e1;
+        color: var(--sc-navy);
+        font-family: 'Barlow Condensed', sans-serif;
+        font-size: 1.65rem;
+        font-weight: 700;
+        min-height: 58px;
+        padding: 10px 0;
+        transition: transform 0.14s ease, box-shadow 0.14s ease, background-color 0.15s ease;
+    }
+
+    .sc-run-key:hover:not(:disabled) {
+        background: #ffffff;
+        border-color: var(--sc-navy);
+        transform: translateY(-2px);
+    }
+
+    .sc-run-key:active:not(:disabled) {
+        box-shadow: 0 1px 0 #cbd5e1;
+        transform: translateY(1px);
+    }
+
+    .sc-run-key-4 {
+        background: linear-gradient(135deg, #0284c7 0%, #0ea5e9 100%);
+        border-color: #0369a1;
+        box-shadow: 0 3px 0 #075985;
+        color: #ffffff;
+    }
+
+    .sc-run-key-4:hover:not(:disabled) {
+        background: linear-gradient(135deg, #0369a1 0%, #0284c7 100%);
+        border-color: #075985;
+        color: #ffffff;
+    }
+
+    .sc-run-key-6 {
+        background: linear-gradient(135deg, var(--sc-green) 0%, #10b981 100%);
+        border-color: #065f46;
+        box-shadow: 0 3px 0 #064e3b;
+        color: #ffffff;
+    }
+
+    .sc-run-key-6:hover:not(:disabled) {
+        background: linear-gradient(135deg, #065f46 0%, var(--sc-green) 100%);
+        border-color: #064e3b;
+        color: #ffffff;
+    }
+
+    .sc-extra-trigger-btn {
+        align-items: center;
+        background: linear-gradient(135deg, #f59e0b 0%, #fbbf24 100%);
+        border: 1px solid #d97706;
+        border-radius: 14px;
+        box-shadow: 0 8px 18px rgba(245, 158, 11, 0.22);
+        color: #111827;
+        display: flex;
+        flex-direction: column;
+        font-size: 1.05rem;
+        gap: 2px;
+        justify-content: center;
+        min-height: 56px;
+        padding: 10px 14px;
+        transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .sc-extra-trigger-btn:hover:not(:disabled) {
+        color: #091322;
+        transform: translateY(-1px);
+    }
+
+    .sc-extra-subtag {
+        color: rgba(17, 24, 39, 0.72);
+        font-size: 0.67rem;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+    }
+
+    .sc-wicket-trigger-btn {
+        background: linear-gradient(135deg, #dc2626 0%, #e11d48 100%);
+        border: none;
+        border-radius: 14px;
+        box-shadow: 0 10px 22px rgba(225, 29, 72, 0.28);
+        font-size: 1.08rem;
+        letter-spacing: 0.07em;
+        min-height: 54px;
+        padding: 12px 16px;
+        transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .sc-wicket-trigger-btn:hover:not(:disabled) {
+        box-shadow: 0 12px 26px rgba(225, 29, 72, 0.36);
+        transform: translateY(-1px);
+    }
+
+    .sc-actions-grid {
+        display: grid;
+        gap: 8px;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .sc-action-btn {
+        border-radius: 11px;
+        font-size: 0.82rem;
+        min-height: 42px;
+        padding: 8px 10px;
+    }
+
+    .sc-action-full {
+        grid-column: 1 / -1;
+    }
+
+    .sc-action-menu {
+        background: rgba(11, 22, 40, 0.04);
+        border-color: var(--sc-navy);
+        color: var(--sc-navy);
+    }
+
+    .sc-action-menu:hover:not(:disabled) {
+        background: var(--sc-navy);
+        border-color: var(--sc-navy);
+        color: #ffffff;
+    }
+
+    .sc-innings-btn {
+        border-radius: 12px;
+        font-size: 0.88rem;
+        min-height: 44px;
+    }
+
+    .sc-overlay-toast {
+        max-width: calc(100vw - 24px);
+        min-width: min(300px, calc(100vw - 24px));
+        border-radius: 14px;
+    }
+
+    /* Modals Polish */
+    #strikerModal .modal-content,
+    #nonStrikerModal .modal-content,
+    #bowlerModal .modal-content,
+    #fielderModal .modal-content,
+    #extraModal .modal-content,
+    #wicketModal .modal-content,
+    #runOutPlayerModal .modal-content,
+    #runOutRunsModal .modal-content,
+    #menuOptionsModal .modal-content {
+        border-radius: 20px !important;
+        box-shadow: 0 24px 60px rgba(7, 16, 31, 0.28);
+        overflow: hidden;
+    }
+
+    #strikerModal .modal-header,
+    #nonStrikerModal .modal-header,
+    #menuOptionsModal .modal-header {
+        background: linear-gradient(135deg, var(--sc-navy) 0%, #172a4a 100%) !important;
+    }
+
+    #bowlerModal .modal-header,
+    #wicketModal .modal-header,
+    #runOutPlayerModal .modal-header,
+    #runOutRunsModal .modal-header,
+    #fielderModal .modal-header {
+        background: linear-gradient(135deg, #be123c 0%, #e11d48 100%) !important;
+    }
+
+    #extraModal .modal-header {
+        background: linear-gradient(135deg, #f59e0b 0%, #fbbf24 100%) !important;
+    }
+
+    .player-option,
+    .bowler-option,
+    #fielderModal .list-group-item {
+        transition: background-color 0.16s ease;
+    }
+
+    .player-option:hover:not(:disabled),
+    .bowler-option:hover:not(:disabled),
+    #fielderModal .list-group-item:hover {
+        background-color: #f1f5f9;
+    }
+
+    #menuOptionsModal .modal-dialog {
+        max-width: 680px;
     }
 
     .overlay-options-grid {
@@ -2699,53 +3515,18 @@ require_once '../../includes/header.php';
         transition: opacity 0.25s ease;
     }
 
-    .overlay-btn:nth-child(1) {
-        --overlay-gradient: linear-gradient(135deg, #2563eb 0%, #06b6d4 100%);
-    }
-
-    .overlay-btn:nth-child(2) {
-        --overlay-gradient: linear-gradient(135deg, #7c3aed 0%, #ec4899 100%);
-    }
-
-    .overlay-btn:nth-child(3) {
-        --overlay-gradient: linear-gradient(135deg, #059669 0%, #84cc16 100%);
-    }
-
-    .overlay-btn:nth-child(4) {
-        --overlay-gradient: linear-gradient(135deg, #ea580c 0%, #f59e0b 100%);
-    }
-
-    .overlay-btn:nth-child(5) {
-        --overlay-gradient: linear-gradient(135deg, #dc2626 0%, #f97316 100%);
-    }
-
-    .overlay-btn:nth-child(6) {
-        --overlay-gradient: linear-gradient(135deg, #0f766e 0%, #14b8a6 100%);
-    }
-
-    .overlay-btn:nth-child(7) {
-        --overlay-gradient: linear-gradient(135deg, #4f46e5 0%, #8b5cf6 100%);
-    }
-
-    .overlay-btn:nth-child(8) {
-        --overlay-gradient: linear-gradient(135deg, #0369a1 0%, #38bdf8 100%);
-    }
-
-    .overlay-btn:nth-child(9) {
-        --overlay-gradient: linear-gradient(135deg, #be123c 0%, #fb7185 100%);
-    }
-
-    .overlay-btn:nth-child(10) {
-        --overlay-gradient: linear-gradient(135deg, #15803d 0%, #22c55e 100%);
-    }
-
-    .overlay-btn:nth-child(11) {
-        --overlay-gradient: linear-gradient(135deg, #9333ea 0%, #2563eb 100%);
-    }
-
-    .overlay-btn:nth-child(12) {
-        --overlay-gradient: linear-gradient(135deg, #475569 0%, #111827 100%);
-    }
+    .overlay-btn:nth-child(1) { --overlay-gradient: linear-gradient(135deg, #2563eb 0%, #06b6d4 100%); }
+    .overlay-btn:nth-child(2) { --overlay-gradient: linear-gradient(135deg, #7c3aed 0%, #ec4899 100%); }
+    .overlay-btn:nth-child(3) { --overlay-gradient: linear-gradient(135deg, #059669 0%, #84cc16 100%); }
+    .overlay-btn:nth-child(4) { --overlay-gradient: linear-gradient(135deg, #ea580c 0%, #f59e0b 100%); }
+    .overlay-btn:nth-child(5) { --overlay-gradient: linear-gradient(135deg, #dc2626 0%, #f97316 100%); }
+    .overlay-btn:nth-child(6) { --overlay-gradient: linear-gradient(135deg, #0f766e 0%, #14b8a6 100%); }
+    .overlay-btn:nth-child(7) { --overlay-gradient: linear-gradient(135deg, #4f46e5 0%, #8b5cf6 100%); }
+    .overlay-btn:nth-child(8) { --overlay-gradient: linear-gradient(135deg, #0369a1 0%, #38bdf8 100%); }
+    .overlay-btn:nth-child(9) { --overlay-gradient: linear-gradient(135deg, #be123c 0%, #fb7185 100%); }
+    .overlay-btn:nth-child(10) { --overlay-gradient: linear-gradient(135deg, #15803d 0%, #22c55e 100%); }
+    .overlay-btn:nth-child(11) { --overlay-gradient: linear-gradient(135deg, #9333ea 0%, #2563eb 100%); }
+    .overlay-btn:nth-child(12) { --overlay-gradient: linear-gradient(135deg, #475569 0%, #111827 100%); }
 
     .overlay-btn:hover {
         background: var(--overlay-gradient, linear-gradient(135deg, #2563eb 0%, #06b6d4 100%));
@@ -2779,15 +3560,15 @@ require_once '../../includes/header.php';
     }
 
     .commentary-control-card {
-        border: 1px solid rgba(25, 135, 84, 0.2);
+        border: 1px solid rgba(8, 127, 91, 0.22);
         border-radius: 16px;
-        background: linear-gradient(180deg, #ffffff 0%, #f8fffb 100%);
+        background: linear-gradient(180deg, #ffffff 0%, #f4fbf8 100%);
         padding: 16px;
-        box-shadow: 0 10px 24px rgba(20, 83, 45, 0.08);
+        box-shadow: 0 10px 24px rgba(8, 127, 91, 0.08);
     }
 
     .commentary-kicker {
-        color: #198754;
+        color: var(--sc-green);
         font-size: 0.72rem;
         font-weight: 800;
         letter-spacing: 0.08em;
@@ -2796,7 +3577,7 @@ require_once '../../includes/header.php';
 
     .commentary-status-line {
         align-items: center;
-        color: #263238;
+        color: #1e293b;
         display: flex;
         font-size: 0.92rem;
         font-weight: 700;
@@ -2829,7 +3610,8 @@ require_once '../../includes/header.php';
     }
 
     .commentary-meta-grid div {
-        background: #f6f8fa;
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
         border-radius: 12px;
         padding: 10px 12px;
     }
@@ -2850,7 +3632,7 @@ require_once '../../includes/header.php';
     }
 
     .commentary-control-card.is-live {
-        border-color: rgba(25, 135, 84, 0.45);
+        border-color: rgba(8, 127, 91, 0.45);
     }
 
     .commentary-control-card.is-live .commentary-dot {
@@ -2881,12 +3663,13 @@ require_once '../../includes/header.php';
     }
 
     .current-over-ball {
+        background: #ffffff;
         border-radius: 50%;
-        font-size: 0.8rem;
-        height: 35px;
+        font-size: 0.82rem;
+        height: 36px;
         line-height: 1;
-        min-width: 35px;
-        width: 35px;
+        min-width: 36px;
+        width: 36px;
     }
 
     .current-over-ball-compound {
@@ -2898,26 +3681,50 @@ require_once '../../includes/header.php';
     }
 
     @keyframes commentaryPulse {
-        0% {
-            box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.45);
+        0% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.45); }
+        70% { box-shadow: 0 0 0 8px rgba(34, 197, 94, 0); }
+        100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); }
+    }
+
+    @media (max-width: 768px) {
+        .sc-match-banner-inner {
+            gap: 10px;
+            padding: 14px 16px;
         }
 
-        70% {
-            box-shadow: 0 0 0 8px rgba(34, 197, 94, 0);
+        .sc-logo-ring {
+            height: 48px;
+            width: 48px;
         }
 
-        100% {
-            box-shadow: 0 0 0 0 rgba(34, 197, 94, 0);
+        .sc-scoreboard-body {
+            padding: 18px 16px 20px;
+        }
+
+        .sc-panel-header {
+            padding: 14px 16px 12px;
+        }
+
+        .sc-panel-body {
+            padding: 14px 16px 16px;
+        }
+
+        .sc-controls-header {
+            padding: 15px 16px;
+        }
+
+        .sc-controls-body {
+            padding: 16px;
         }
     }
 
     @media (max-width: 480px) {
         #menuOptionsModal .modal-dialog {
-            margin: 0.75rem;
+            margin: 0.65rem;
         }
 
         #menuOptionsModal .modal-body {
-            padding: 1rem !important;
+            padding: 0.9rem !important;
         }
 
         .overlay-options-grid {
@@ -2928,7 +3735,7 @@ require_once '../../includes/header.php';
         .overlay-btn {
             border-radius: 12px;
             font-size: 0.72rem !important;
-            min-height: 58px;
+            min-height: 56px;
             padding: 10px 7px !important;
         }
 
@@ -2936,154 +3743,172 @@ require_once '../../includes/header.php';
             font-size: 0.86rem !important;
         }
 
-        /* Global Scale Reduction */
-        .container-fluid.py-4 {
-            padding-top: 10px !important;
-            padding-bottom: 20px !important;
+        .sc-match-banner {
+            border-radius: 16px;
         }
 
-        /* 1. Header Section - Compact */
-        .card.mb-4 {
-            margin-bottom: 15px !important;
+        .sc-match-banner-inner {
+            gap: 8px;
+            padding: 12px;
         }
 
-        .card-body.p-4 {
-            padding: 15px !important;
+        .sc-team-side {
+            gap: 8px;
         }
 
-        /* Team Logos & Names */
-        img[style*="width: 60px"] {
-            width: 40px !important;
-            height: 40px !important;
+        .sc-logo-ring {
+            height: 40px;
+            width: 40px;
+            padding: 3px;
         }
 
-        h4.fw-bold {
-            font-size: 1rem !important;
+        .sc-team-title {
+            font-size: 0.96rem;
         }
 
-        .badge {
-            font-size: 0.65rem !important;
-            padding: 4px 6px !important;
+        .sc-role-badge {
+            font-size: 0.58rem;
+            padding: 3px 7px;
         }
 
-        h2.text-muted {
-            font-size: 1.2rem !important;
-            margin: 0 5px !important;
+        .sc-vs-badge {
+            border-radius: 9px;
+            font-size: 0.9rem;
+            height: 30px;
+            width: 36px;
         }
 
-        /* 2. Score Section - Compact */
-        h1.display-1 {
-            font-size: 2.5rem !important;
+        .sc-scoreboard-card {
+            border-radius: 18px;
         }
 
-        .fs-5 {
-            font-size: 0.9rem !important;
+        .sc-scoreboard-body {
+            padding: 14px 12px 16px;
         }
 
-        .fs-4 {
-            font-size: 1.1rem !important;
+        .sc-live-console-pill {
+            font-size: 0.64rem;
+            padding: 4px 9px;
         }
 
-        .letter-spacing-2 {
-            font-size: 0.7rem !important;
-            letter-spacing: 1px !important;
+        .sc-overs-chip {
+            font-size: 0.76rem;
+            padding: 4px 10px;
         }
 
-        hr.my-4 {
-            margin: 10px 0 !important;
+        .sc-score-value {
+            font-size: 3rem !important;
         }
 
-        /* 3. Player Cards - Compact */
-        .card-header.pt-4.px-4 {
-            padding: 10px 15px !important;
+        .sc-target-strip {
+            padding: 8px 12px;
+            width: 100%;
         }
 
-        .card-header h5 {
-            font-size: 0.9rem !important;
+        .sc-target-req {
+            font-size: 0.82rem;
         }
 
-        .btn-sm {
-            font-size: 0.65rem !important;
-            padding: 2px 8px !important;
+        .sc-innings-split {
+            padding: 10px 8px;
         }
 
-        /* Stats Display */
-        #displayStriker,
-        #displayNonStriker,
-        #displayBowler {
-            font-size: 1rem !important;
+        .sc-split-team {
+            font-size: 1.05rem;
         }
 
-        .small.text-muted {
-            font-size: 0.7rem !important;
+        .sc-panel-title {
+            font-size: 0.96rem;
         }
 
-        .mb-3.pb-3 {
-            margin-bottom: 8px !important;
-            padding-bottom: 8px !important;
+        .sc-icon-chip {
+            height: 28px;
+            width: 28px;
+            font-size: 0.75rem;
         }
 
-        /* Bubbles */
-        .rounded-circle[style*="width: 35px"] {
-            width: 25px !important;
-            height: 25px !important;
-            font-size: 0.65rem !important;
+        .sc-mini-btn {
+            font-size: 0.68rem;
+            padding: 4px 8px;
+        }
+
+        .sc-batter-slot {
+            padding: 11px 12px;
+        }
+
+        .sc-player-name {
+            font-size: 0.96rem;
+        }
+
+        .sc-figure-box strong {
+            font-size: 1.2rem;
         }
 
         .current-over-ball {
-            height: 25px;
-            min-width: 25px;
-            width: 25px;
-            font-size: 0.65rem;
+            font-size: 0.7rem;
+            height: 29px;
+            min-width: 29px;
+            width: 29px;
         }
 
         .current-over-ball-compound {
-            min-width: 42px;
-            padding: 0 5px;
+            font-size: 0.62rem;
+            min-width: 44px;
+            padding: 0 6px;
             width: auto;
-            font-size: 0.58rem;
         }
 
-        /* 4. Controls - 60% Size Reduction Concept */
-        .btn-group .btn {
-            font-size: 0.75rem !important;
-            padding: 6px 5px !important;
+        .sc-run-key {
+            font-size: 1.38rem;
+            min-height: 48px;
+            padding: 8px 0;
         }
 
-        .run-btn {
-            font-size: 1rem !important;
-            padding: 10px 0 !important;
-            height: auto !important;
+        .sc-extra-trigger-btn,
+        .sc-wicket-trigger-btn {
+            min-height: 48px;
+            font-size: 0.96rem;
         }
 
-        h6.fw-bold {
-            font-size: 0.85rem !important;
-            margin-bottom: 8px !important;
+        .sc-action-btn {
+            font-size: 0.76rem;
+            min-height: 40px;
+            padding: 7px 8px;
         }
 
-        .row.g-2 {
-            --bs-gutter-y: 0.3rem !important;
-            --bs-gutter-x: 0.3rem !important;
-        }
-
-        /* Stack buttons more tightly */
-        .btn.py-3 {
-            padding-top: 8px !important;
-            padding-bottom: 8px !important;
-        }
-
-        .btn.fs-5 {
-            font-size: 0.9rem !important;
-        }
-
-        /* Modals */
         .modal-body .p-3 {
-            padding: 0.5rem !important;
+            padding: 0.65rem 0.85rem !important;
         }
 
         .player-option .fw-bold,
         .bowler-option .fw-bold {
-            font-size: 0.8rem !important;
+            font-size: 0.85rem !important;
+        }
+    }
+
+    @media (max-width: 360px) {
+        .sc-match-banner-inner {
+            gap: 6px;
+            padding: 10px;
+        }
+
+        .sc-team-side {
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 5px;
+        }
+
+        .sc-team-right {
+            align-items: flex-end;
+            flex-direction: column-reverse;
+        }
+
+        .sc-team-right .sc-team-meta {
+            text-align: right !important;
+        }
+
+        .sc-team-left .sc-team-meta {
+            text-align: left !important;
         }
     }
 </style>
