@@ -2,12 +2,8 @@
 require_once '../includes/db.php';
 // Public access - no login required
 
-$page_title = "Live Matches";
-require_once '../includes/header.php';
-
-// Fetch live matches
-$liveMatches = [];
-try {
+function fetchAudienceLiveMatches(PDO $pdo): array
+{
     $stmt = $pdo->query("
         SELECT m.*, t1.team_name as team1_name, t1.team_logo as team1_logo,
                t2.team_name as team2_name, t2.team_logo as team2_logo,
@@ -16,10 +12,144 @@ try {
         LEFT JOIN teams t1 ON m.team1_id = t1.id
         LEFT JOIN teams t2 ON m.team2_id = t2.id
         LEFT JOIN tournaments tr ON m.tournament_id = tr.id
-        WHERE m.status = 'ongoing'
+        WHERE m.status IN ('ongoing', 'live')
         ORDER BY m.match_date DESC, m.match_time DESC
     ");
-    $liveMatches = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    return $stmt->fetchAll(PDO::FETCH_ASSOC);
+}
+
+function renderAudienceLiveMatchesHtml(array $liveMatches): string
+{
+    ob_start();
+    if (empty($liveMatches)): ?>
+        <div class="row justify-content-center">
+            <div class="col-md-8 col-lg-6">
+                <div class="empty-state border border-light">
+                    <div class="empty-icon"><i class="fas fa-ghost"></i></div>
+                    <h3 class="fw-bold text-dark">Stadium's Quiet Right Now</h3>
+                    <p class="text-muted mb-4 px-lg-5">No ongoing matches at the moment. Explore our upcoming tournaments and teams while you wait.</p>
+                    <div class="d-flex flex-column flex-sm-row gap-3 justify-content-center">
+                        <a href="/CPT_LEAGUE/NavBarList/tournament_list.php" class="btn btn-dark btn-lg px-4 rounded-3">
+                            <i class="fas fa-trophy me-2"></i>Tournaments
+                        </a>
+                        <a href="/CPT_LEAGUE/NavBarList/teams.php" class="btn btn-outline-secondary btn-lg px-4 rounded-3">
+                            <i class="fas fa-users me-2"></i>Browse Teams
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    <?php else: ?>
+        <div class="row g-4">
+            <?php foreach ($liveMatches as $match):
+                $matchVenue = !empty($match['venue']) ? $match['venue'] : 'Central Cricket Ground';
+                ?>
+                <div class="col-lg-6 col-xl-4">
+                    <div class="live-match-card">
+                        <div class="card-live-header">
+                            <div class="live-indicator">
+                                <div class="live-dot"></div>
+                                LIVE NOW
+                            </div>
+                            <div class="match-tag small opacity-75">
+                                MATCH #<?= htmlspecialchars((string) $match['id'], ENT_QUOTES, 'UTF-8') ?>
+                            </div>
+                        </div>
+
+                        <div class="team-section">
+                            <div class="team-box">
+                                <div class="team-logo-container">
+                                    <?php if (!empty($match['team1_logo'])): ?>
+                                        <img src="/CPT_LEAGUE/uploads/teams/<?= htmlspecialchars((string) $match['team1_logo'], ENT_QUOTES, 'UTF-8') ?>"
+                                             class="team-logo-img" alt="<?= htmlspecialchars((string) ($match['team1_name'] ?? 'Team 1'), ENT_QUOTES, 'UTF-8') ?>">
+                                    <?php else: ?>
+                                        <i class="fas fa-users fa-2x text-light"></i>
+                                    <?php endif; ?>
+                                </div>
+                                <h6 class="team-name"><?= htmlspecialchars((string) ($match['team1_name'] ?? 'Team 1'), ENT_QUOTES, 'UTF-8') ?></h6>
+                            </div>
+
+                            <div class="vs-separator">
+                                <span class="vs-text">VS</span>
+                            </div>
+
+                            <div class="team-box">
+                                <div class="team-logo-container">
+                                    <?php if (!empty($match['team2_logo'])): ?>
+                                        <img src="/CPT_LEAGUE/uploads/teams/<?= htmlspecialchars((string) $match['team2_logo'], ENT_QUOTES, 'UTF-8') ?>"
+                                             class="team-logo-img" alt="<?= htmlspecialchars((string) ($match['team2_name'] ?? 'Team 2'), ENT_QUOTES, 'UTF-8') ?>">
+                                    <?php else: ?>
+                                        <i class="fas fa-users fa-2x text-light"></i>
+                                    <?php endif; ?>
+                                </div>
+                                <h6 class="team-name"><?= htmlspecialchars((string) ($match['team2_name'] ?? 'Team 2'), ENT_QUOTES, 'UTF-8') ?></h6>
+                            </div>
+                        </div>
+
+                        <div class="match-details-bar">
+                            <div class="detail-item">
+                                <i class="fas fa-trophy"></i>
+                                <span><?= htmlspecialchars((string) ($match['tournament_name'] ?? 'CPT League'), ENT_QUOTES, 'UTF-8') ?></span>
+                            </div>
+                            <div class="detail-item">
+                                <i class="fas fa-map-marker-alt"></i>
+                                <span><?= htmlspecialchars((string) $matchVenue, ENT_QUOTES, 'UTF-8') ?></span>
+                            </div>
+                            <div class="detail-item">
+                                <i class="fas fa-clock"></i>
+                                <span><?= date('M d, Y', strtotime($match['match_date'])) ?> &bull; <?= date('h:i A', strtotime($match['match_time'])) ?></span>
+                            </div>
+                        </div>
+
+                        <a href="/CPT_LEAGUE/live_stream/live_match.php?id=<?= (int) $match['id'] ?>" class="watch-btn">
+                            <i class="fas fa-play-circle"></i>
+                            Experience Live
+                        </a>
+                    </div>
+                </div>
+            <?php endforeach; ?>
+        </div>
+    <?php endif;
+    return trim((string) ob_get_clean());
+}
+
+if (isset($_GET['init'])) {
+    if (ob_get_level() > 0) {
+        ob_clean();
+    }
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+    echo json_encode(['ok' => true]);
+    exit();
+}
+
+if (isset($_GET['ajax'])) {
+    if (ob_get_level() > 0) {
+        ob_clean();
+    }
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+    try {
+        $liveMatches = fetchAudienceLiveMatches($pdo);
+        echo json_encode([
+            'success' => true,
+            'count' => count($liveMatches),
+            'html' => renderAudienceLiveMatchesHtml($liveMatches),
+        ], JSON_INVALID_UTF8_SUBSTITUTE);
+    } catch (Throwable $e) {
+        http_response_code(500);
+        echo json_encode(['success' => false, 'error' => 'Failed to refresh live matches']);
+    }
+    exit();
+}
+
+$page_title = "Live Matches";
+require_once '../includes/header.php';
+
+// Fetch live matches
+$liveMatches = [];
+try {
+    $liveMatches = fetchAudienceLiveMatches($pdo);
 } catch (PDOException $e) {
     // Handle error
 }
@@ -232,100 +362,120 @@ try {
             </div>
             <div class="d-none d-md-block">
                 <div class="text-end">
-                    <div class="fw-bold text-dark h4 mb-0"><?= count($liveMatches) ?></div>
+                    <div id="liveMatchesCount" class="fw-bold text-dark h4 mb-0"><?= count($liveMatches) ?></div>
                     <small class="text-muted text-uppercase fw-semibold tracking-wider">Live Matches</small>
                 </div>
             </div>
         </div>
 
-        <?php if (empty($liveMatches)): ?>
-            <div class="row justify-content-center">
-                <div class="col-md-8 col-lg-6">
-                    <div class="empty-state border border-light">
-                        <div class="empty-icon"><i class="fas fa-ghost"></i></div>
-                        <h3 class="fw-bold text-dark">Stadium's Quiet Right Now</h3>
-                        <p class="text-muted mb-4 px-lg-5">No ongoing matches at the moment. Explore our upcoming tournaments and teams while you wait.</p>
-                        <div class="d-flex flex-column flex-sm-row gap-3 justify-content-center">
-                            <a href="/CPT_LEAGUE/NavBarList/tournament_list.php" class="btn btn-dark btn-lg px-4 rounded-3">
-                                <i class="fas fa-trophy me-2"></i>Tournaments
-                            </a>
-                            <a href="/CPT_LEAGUE/NavBarList/teams.php" class="btn btn-outline-secondary btn-lg px-4 rounded-3">
-                                <i class="fas fa-users me-2"></i>Browse Teams
-                            </a>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        <?php else: ?>
-            <div class="row g-4">
-                <?php foreach ($liveMatches as $match): ?>
-                    <div class="col-lg-6 col-xl-4">
-                        <div class="live-match-card">
-                            <div class="card-live-header">
-                                <div class="live-indicator">
-                                    <div class="live-dot"></div>
-                                    LIVE NOW
-                                </div>
-                                <div class="match-tag small opacity-75">
-                                    MATCH #<?= htmlspecialchars($match['id']) ?>
-                                </div>
-                            </div>
-                    
-                            <div class="team-section">
-                                <div class="team-box">
-                                    <div class="team-logo-container">
-                                        <?php if ($match['team1_logo']): ?>
-                                                <img src="/CPT_LEAGUE/uploads/teams/<?= htmlspecialchars($match['team1_logo']) ?>" 
-                                                     class="team-logo-img">
-                                        <?php else: ?>
-                                                <i class="fas fa-users fa-2x text-light"></i>
-                                        <?php endif; ?>
-                                    </div>
-                                    <h6 class="team-name"><?= htmlspecialchars($match['team1_name']) ?></h6>
-                                </div>
-
-                                <div class="vs-separator">
-                                    <span class="vs-text">VS</span>
-                                </div>
-
-                                <div class="team-box">
-                                    <div class="team-logo-container">
-                                        <?php if ($match['team2_logo']): ?>
-                                                <img src="/CPT_LEAGUE/uploads/teams/<?= htmlspecialchars($match['team2_logo']) ?>" 
-                                                     class="team-logo-img">
-                                        <?php else: ?>
-                                                <i class="fas fa-users fa-2x text-light"></i>
-                                        <?php endif; ?>
-                                    </div>
-                                    <h6 class="team-name"><?= htmlspecialchars($match['team2_name']) ?></h6>
-                                </div>
-                            </div>
-
-                            <div class="match-details-bar">
-                                <div class="detail-item">
-                                    <i class="fas fa-trophy"></i>
-                                    <span><?= htmlspecialchars($match['tournament_name']) ?></span>
-                                </div>
-                                <div class="detail-item">
-                                    <i class="fas fa-map-marker-alt"></i>
-                                    <span>Central Cricket Ground</span>
-                                </div>
-                                <div class="detail-item">
-                                    <i class="fas fa-clock"></i>
-                                    <span><?= date('M d, Y', strtotime($match['match_date'])) ?> &bull; <?= date('h:i A', strtotime($match['match_time'])) ?></span>
-                                </div>
-                            </div>
-
-                            <a href="/CPT_LEAGUE/live_stream/live_match.php?id=<?= $match['id'] ?>" class="watch-btn">
-                                <i class="fas fa-play-circle"></i>
-                                Experience Live
-                            </a>
-                        </div>
-                    </div>
-                <?php endforeach; ?>
-            </div>
-        <?php endif; ?>
+        <div id="liveMatchesContainer"><?= renderAudienceLiveMatchesHtml($liveMatches) ?></div>
     </div>
 </div>
+
+<script>
+    (function () {
+        const container = document.getElementById('liveMatchesContainer');
+        const countEl = document.getElementById('liveMatchesCount');
+        if (!container) return;
+
+        const BASE_POLL_INTERVAL_MS = 3000;
+        const MAX_POLL_BACKOFF_MS = 20000;
+        let currentPollDelayMs = BASE_POLL_INTERVAL_MS;
+        let pollTimerId = null;
+        let isPolling = false;
+        let lastHandshakeAt = 0;
+        let lastSignature = (countEl ? countEl.textContent.trim() : '0') + '::' + container.innerHTML.trim();
+
+        function refreshSecurityHandshake() {
+            const now = Date.now();
+            if (now - lastHandshakeAt < 10000) return;
+            lastHandshakeAt = now;
+            const frame = document.getElementById('audienceHandshakeFrame');
+            if (frame) {
+                frame.src = 'audience_dashboard.php?init=1&t=' + now;
+            }
+        }
+
+        function scheduleNextPoll(delayMs = currentPollDelayMs) {
+            if (pollTimerId) clearTimeout(pollTimerId);
+            pollTimerId = setTimeout(pollLiveMatches, delayMs);
+        }
+
+        async function pollLiveMatches() {
+            if (isPolling) return;
+            if (document.hidden) {
+                scheduleNextPoll(currentPollDelayMs);
+                return;
+            }
+
+            isPolling = true;
+            try {
+                const response = await fetch('audience_dashboard.php?ajax=1&t=' + Date.now(), {
+                    credentials: 'same-origin',
+                    headers: {
+                        'Accept': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest'
+                    }
+                });
+
+                const contentType = (response.headers.get('content-type') || '').toLowerCase();
+                const rawText = await response.text();
+                const trimmed = rawText.trim();
+
+                if (!response.ok || trimmed.startsWith('<') || !contentType.includes('application/json')) {
+                    if (/aes\.js|__test|<html/i.test(trimmed)) {
+                        refreshSecurityHandshake();
+                    }
+                    currentPollDelayMs = Math.min(currentPollDelayMs * 2, MAX_POLL_BACKOFF_MS);
+                    return;
+                }
+
+                const data = JSON.parse(trimmed);
+                if (!data || !data.success || typeof data.html !== 'string') {
+                    currentPollDelayMs = Math.min(currentPollDelayMs * 2, MAX_POLL_BACKOFF_MS);
+                    return;
+                }
+
+                currentPollDelayMs = BASE_POLL_INTERVAL_MS;
+
+                const nextCount = String(data.count ?? 0);
+                const nextHtml = data.html.trim();
+                const nextSignature = nextCount + '::' + nextHtml;
+
+                if (nextSignature !== lastSignature) {
+                    container.innerHTML = nextHtml;
+                    if (countEl) countEl.textContent = nextCount;
+                    lastSignature = nextSignature;
+                }
+            } catch (err) {
+                currentPollDelayMs = Math.min(currentPollDelayMs * 2, MAX_POLL_BACKOFF_MS);
+            } finally {
+                isPolling = false;
+                scheduleNextPoll(currentPollDelayMs);
+            }
+        }
+
+        document.addEventListener('visibilitychange', function () {
+            if (!document.hidden) {
+                currentPollDelayMs = BASE_POLL_INTERVAL_MS;
+                pollLiveMatches();
+            }
+        });
+
+        window.audienceStartLivePolling = function () {
+            if (!pollTimerId) {
+                scheduleNextPoll(1500);
+            }
+        };
+
+        // Fallback start even if iframe onload doesn't fire
+        scheduleNextPoll(BASE_POLL_INTERVAL_MS);
+    })();
+</script>
+
+<!-- Silent Handshake Iframe for InfinityFree Security -->
+<iframe id="audienceHandshakeFrame" src="audience_dashboard.php?init=1" aria-hidden="true" tabindex="-1"
+    onload="if (window.audienceStartLivePolling) window.audienceStartLivePolling();"
+    style="display:none; width:0; height:0; border:0; visibility:hidden;"></iframe>
 
 <?php require_once '../includes/footer.php'; ?>
