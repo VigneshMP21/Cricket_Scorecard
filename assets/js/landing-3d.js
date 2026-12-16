@@ -8,7 +8,17 @@
  *   plus clean static ball frame when prefers-reduced-motion is active.
  */
 
+const THREE_LOCAL = new URL('../vendor/three/three.module.min.js', import.meta.url).href;
 const THREE_CDN = 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
+
+async function loadThreeModule() {
+  try {
+    return await import(THREE_LOCAL);
+  } catch (localErr) {
+    console.warn('Local Three.js module unavailable, falling back to CDN:', localErr);
+    return await import(THREE_CDN);
+  }
+}
 
 function supportsWebGL() {
   try {
@@ -821,41 +831,263 @@ async function initHeroScene(THREE) {
   };
 }
 
+function createTrophyStudioEnvironment(THREE, renderer) {
+  try {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const envScene = new THREE.Scene();
+    envScene.background = new THREE.Color(0x0b1628);
+
+    const lightPanels = [
+      { color: 0xfff3d1, pos: [0, 5, 2], scale: [8, 2.5, 1] },
+      { color: 0xf4c553, pos: [4, 2, 3], scale: [2.5, 6, 1] },
+      { color: 0xdbeafe, pos: [-4.5, 2.5, 2.5], scale: [2.5, 6, 1] },
+      { color: 0x087f5b, pos: [0, -4, 2], scale: [7, 2.5, 1] },
+    ];
+
+    const panelGeo = new THREE.PlaneGeometry(1, 1);
+    lightPanels.forEach((p) => {
+      const mat = new THREE.MeshBasicMaterial({ color: p.color, side: THREE.DoubleSide });
+      const mesh = new THREE.Mesh(panelGeo, mat);
+      mesh.position.set(p.pos[0], p.pos[1], p.pos[2]);
+      mesh.scale.set(p.scale[0], p.scale[1], p.scale[2]);
+      mesh.lookAt(0, 0, 0);
+      envScene.add(mesh);
+    });
+
+    const rt = pmrem.fromScene(envScene, 0.04);
+    panelGeo.dispose();
+    pmrem.dispose();
+    return rt.texture;
+  } catch {
+    return null;
+  }
+}
+
+function initTrophy2DFallback(reducedMotion = false) {
+  const canvas = document.getElementById('trophy3dCanvas');
+  if (!canvas) return null;
+  const parent = canvas.parentElement;
+  if (!parent) return null;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  let visible = true;
+  let raf = null;
+  const startTs = performance.now();
+
+  function resize() {
+    const r = parent.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.max(1, Math.floor(r.width * dpr));
+    canvas.height = Math.max(1, Math.floor(r.height * dpr));
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  resize();
+  const ro = new ResizeObserver(() => {
+    resize();
+    draw(performance.now());
+  });
+  ro.observe(parent);
+
+  const io = new IntersectionObserver(
+    (entries) => {
+      visible = entries[0]?.isIntersecting ?? true;
+    },
+    { threshold: 0 }
+  );
+  io.observe(parent);
+
+  function draw(now) {
+    const r = parent.getBoundingClientRect();
+    const w = Math.max(1, r.width);
+    const h = Math.max(1, r.height);
+    ctx.clearRect(0, 0, w, h);
+
+    const t = reducedMotion ? 0 : (now - startTs) / 1000;
+    const bob = reducedMotion ? 0 : Math.sin(t * 1.8) * 4;
+    const scale = Math.min(w / 240, (h - 46) / 265, 1.18);
+    const cx = w * 0.5;
+    const cy = h * 0.45 + bob;
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(scale, scale);
+
+    // Warm championship aura behind cup
+    const aura = ctx.createRadialGradient(0, -16, 12, 0, -16, 118);
+    aura.addColorStop(0, 'rgba(244, 197, 83, 0.34)');
+    aura.addColorStop(0.55, 'rgba(212, 168, 67, 0.10)');
+    aura.addColorStop(1, 'rgba(212, 168, 67, 0)');
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(0, -16, 118, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Soft shadow under base
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.48)';
+    ctx.beginPath();
+    ctx.ellipse(0, 102, 56, 11, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    const goldGrad = ctx.createLinearGradient(-56, -90, 58, 60);
+    goldGrad.addColorStop(0, '#FFF1BA');
+    goldGrad.addColorStop(0.28, '#E6B84D');
+    goldGrad.addColorStop(0.55, '#F9DC85');
+    goldGrad.addColorStop(0.8, '#B88322');
+    goldGrad.addColorStop(1, '#78510B');
+
+    // Left & right handles
+    ctx.strokeStyle = goldGrad;
+    ctx.lineWidth = 7.5;
+    ctx.lineCap = 'round';
+    [-1, 1].forEach((dir) => {
+      ctx.beginPath();
+      ctx.moveTo(dir * 42, -58);
+      ctx.bezierCurveTo(dir * 78, -56, dir * 74, -8, dir * 28, -4);
+      ctx.stroke();
+    });
+
+    // Main chalice bowl
+    ctx.fillStyle = goldGrad;
+    ctx.beginPath();
+    ctx.moveTo(-48, -68);
+    ctx.lineTo(48, -68);
+    ctx.bezierCurveTo(45, -18, 22, 8, 13, 18);
+    ctx.lineTo(13, 46);
+    ctx.bezierCurveTo(18, 56, 36, 62, 42, 70);
+    ctx.lineTo(-42, 70);
+    ctx.bezierCurveTo(-36, 62, -18, 56, -13, 46);
+    ctx.lineTo(-13, 18);
+    ctx.bezierCurveTo(-22, 8, -45, -18, -48, -68);
+    ctx.closePath();
+    ctx.fill();
+
+    // Inner bowl rim highlight
+    ctx.fillStyle = '#6D4808';
+    ctx.beginPath();
+    ctx.ellipse(0, -68, 48, 9, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#FFF0B3';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+
+    // Crown cricket ball finial
+    const finialGrad = ctx.createRadialGradient(-4, -93, 2, 0, -90, 12);
+    finialGrad.addColorStop(0, '#FFF6CC');
+    finialGrad.addColorStop(0.5, '#E6B84D');
+    finialGrad.addColorStop(1, '#8A5E10');
+    ctx.fillStyle = finialGrad;
+    ctx.beginPath();
+    ctx.arc(0, -90, 11, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Specular sheen stripe on cup
+    ctx.fillStyle = 'rgba(255, 250, 224, 0.34)';
+    ctx.beginPath();
+    ctx.moveTo(-26, -62);
+    ctx.lineTo(-14, -62);
+    ctx.bezierCurveTo(-12, -20, -4, 6, -3, 16);
+    ctx.lineTo(-9, 16);
+    ctx.bezierCurveTo(-14, 4, -23, -20, -26, -62);
+    ctx.closePath();
+    ctx.fill();
+
+    // Navy & gold championship pedestal
+    const baseGrad = ctx.createLinearGradient(-46, 70, 46, 98);
+    baseGrad.addColorStop(0, '#1B2D48');
+    baseGrad.addColorStop(0.5, '#0F1C31');
+    baseGrad.addColorStop(1, '#060C18');
+    ctx.fillStyle = baseGrad;
+    ctx.beginPath();
+    ctx.moveTo(-42, 70);
+    ctx.lineTo(42, 70);
+    ctx.lineTo(50, 96);
+    ctx.lineTo(-50, 96);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(212, 168, 67, 0.7)';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+
+    // Engraved gold plaque on pedestal
+    ctx.fillStyle = '#D4A843';
+    ctx.fillRect(-26, 77, 52, 11);
+
+    ctx.restore();
+  }
+
+  function tick(now) {
+    raf = requestAnimationFrame(tick);
+    if (!visible || document.hidden) return;
+    draw(now);
+  }
+
+  draw(performance.now());
+  if (!reducedMotion) {
+    tick(performance.now());
+  }
+
+  window.addEventListener('pagehide', () => {
+    if (raf) cancelAnimationFrame(raf);
+    ro.disconnect();
+    io.disconnect();
+  });
+
+  return { redraw: draw };
+}
+
 async function initTrophyScene(THREE) {
   const canvas = document.getElementById('trophy3dCanvas');
-  if (!canvas || window.innerWidth < 768) return;
+  if (!canvas) return null;
 
   const parent = canvas.parentElement;
-  if (!parent) return;
+  if (!parent) return null;
 
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  let renderer;
+  try {
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  } catch {
+    return initTrophy2DFallback(false);
+  }
+
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.2;
+  renderer.toneMappingExposure = 1.25;
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 30);
-  camera.position.set(0, 1.4, 4.4);
-  camera.lookAt(0, 0.95, 0);
+  const envTex = createTrophyStudioEnvironment(THREE, renderer);
+  if (envTex) {
+    scene.environment = envTex;
+  }
 
-  scene.add(new THREE.AmbientLight(0xffffff, 0.7));
-  const topSpot = new THREE.DirectionalLight(0xfff4d4, 2.8);
-  topSpot.position.set(2.5, 4.5, 3);
+  const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 30);
+  camera.position.set(0, 1.38, 4.4);
+  camera.lookAt(0, 0.92, 0);
+
+  scene.add(new THREE.AmbientLight(0xfff6dd, 1.15));
+  const topSpot = new THREE.DirectionalLight(0xfff4d4, 3.2);
+  topSpot.position.set(2.5, 4.8, 3.5);
   scene.add(topSpot);
-  const greenFill = new THREE.PointLight(0x087f5b, 8, 10);
-  greenFill.position.set(-2.2, 1.2, 2);
+  const rimLight = new THREE.DirectionalLight(0xfde68a, 2.1);
+  rimLight.position.set(-3, 2.4, -2.5);
+  scene.add(rimLight);
+  const greenFill = new THREE.PointLight(0x087f5b, 10, 12);
+  greenFill.position.set(-2.2, 1.1, 2.2);
   scene.add(greenFill);
 
   const goldMat = new THREE.MeshPhysicalMaterial({
-    color: 0xd4a843,
-    metalness: 0.92,
-    roughness: 0.18,
-    clearcoat: 0.35,
+    color: 0xe6b84d,
+    metalness: envTex ? 0.84 : 0.45,
+    roughness: 0.2,
+    clearcoat: 0.4,
+    emissive: new THREE.Color(0x3a2505),
+    emissiveIntensity: 0.28,
   });
   const baseMat = new THREE.MeshStandardMaterial({
-    color: 0x0b1628,
+    color: 0x10203a,
     roughness: 0.35,
-    metalness: 0.4,
+    metalness: 0.45,
   });
 
   const trophy = new THREE.Group();
@@ -878,6 +1110,11 @@ async function initTrophyScene(THREE) {
   pedestal.position.y = -0.14;
   trophy.add(pedestal);
 
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.52, 0.028, 12, 40), goldMat);
+  collar.rotation.x = Math.PI * 0.5;
+  collar.position.y = 0.0;
+  trophy.add(collar);
+
   [-1, 1].forEach((dir) => {
     const curve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(dir * 0.44, 1.52, 0),
@@ -893,23 +1130,32 @@ async function initTrophyScene(THREE) {
   finialBall.position.y = 1.78;
   trophy.add(finialBall);
 
-  trophy.position.y = 0.15;
+  trophy.position.y = 0.16;
   scene.add(trophy);
 
   function resize() {
     const r = parent.getBoundingClientRect();
-    camera.aspect = Math.max(1, r.width) / Math.max(1, r.height);
+    const w = Math.max(1, r.width);
+    const h = Math.max(1, r.height);
+    const aspect = w / h;
+    camera.aspect = aspect;
+    camera.position.z = aspect < 0.85 ? (4.4 * 0.85) / Math.max(0.55, aspect) : 4.4;
     camera.updateProjectionMatrix();
-    renderer.setSize(Math.max(1, r.width), Math.max(1, r.height), false);
+    renderer.setSize(w, h, false);
+    renderer.render(scene, camera);
   }
   resize();
   const ro = new ResizeObserver(resize);
   ro.observe(parent);
 
-  let visible = false;
+  const initialRect = parent.getBoundingClientRect();
+  let visible = initialRect.bottom > 0 && initialRect.top < window.innerHeight;
   const io = new IntersectionObserver((entries) => {
     visible = entries[0]?.isIntersecting ?? false;
-  }, { threshold: 0.05 });
+    if (visible) {
+      renderer.render(scene, camera);
+    }
+  }, { threshold: 0 });
   io.observe(parent);
 
   let raf = null;
@@ -925,24 +1171,29 @@ async function initTrophyScene(THREE) {
     if (raf) cancelAnimationFrame(raf);
     ro.disconnect();
     io.disconnect();
+    if (envTex) envTex.dispose();
     renderer.dispose();
   });
+
+  return trophy;
 }
 
 (async function boot3D() {
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (reducedMotion || !supportsWebGL()) {
     window.__cptHero3D = initHero2DFallback(reducedMotion);
+    initTrophy2DFallback(reducedMotion);
     return;
   }
 
   try {
-    const THREE = await import(THREE_CDN);
+    const THREE = await loadThreeModule();
     const heroCtrl = await initHeroScene(THREE);
     window.__cptHero3D = heroCtrl || initHero2DFallback(false);
     await initTrophyScene(THREE);
   } catch (err) {
     console.warn('3D scene using 2D canvas fallback:', err);
     window.__cptHero3D = initHero2DFallback(false);
+    initTrophy2DFallback(false);
   }
 })();

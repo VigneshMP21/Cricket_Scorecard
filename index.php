@@ -92,7 +92,7 @@ $sectionFlags = [
     <script defer src="<?= cpt_e($cptPrefix . 'assets/js/landing.js?v=20261211b') ?>"></script>
 
     <!-- Three.js Interactive 3D Cricket Environment & Trophy -->
-    <script type="module" src="<?= cpt_e($cptPrefix . 'assets/js/landing-3d.js?v=20261211d') ?>"></script>
+    <script type="module" src="<?= cpt_e($cptPrefix . 'assets/js/landing-3d.js?v=20261216a') ?>"></script>
 
     <!-- Android WebView OneSignal Player ID Sync -->
     <script>
