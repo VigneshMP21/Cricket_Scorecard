@@ -38,7 +38,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $user) {
         $update_data = [];
 
         if (isset($_POST['full_name'])) {
-            $update_data['full_name'] = trim($_POST['full_name']);
+            $fullName = trim((string) $_POST['full_name']);
+            if ($fullName === '') {
+                $errors[] = "Full name is required.";
+            } else {
+                $update_data['name'] = $fullName;
+                $update_data['full_name'] = $fullName;
+            }
         }
 
         if (isset($_POST['email'])) {
@@ -112,6 +118,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $user) {
             $params[] = $user_id;
             $stmt = $pdo->prepare("UPDATE users SET " . implode(', ', $set_parts) . " WHERE id = ?");
             $stmt->execute($params);
+
+            if (isset($update_data['name'])) {
+                $_SESSION['name'] = $update_data['name'];
+            }
 
             if ($uploadResult && !empty($uploadResult['ok'])) {
                 $_SESSION['profile_image'] = $uploadResult['profile_image'];
@@ -433,7 +443,7 @@ echo renderProfileDesignSystemCss();
                             <div class="col-md-6">
                                 <label for="full_name" class="cp-form-label">Full Name</label>
                                 <input type="text" class="cp-form-control" id="full_name" name="full_name"
-                                    value="<?= htmlspecialchars($user['full_name'] ?? '') ?>" placeholder="Enter full name">
+                                    value="<?= htmlspecialchars($displayName === 'Administrator' ? ($user['name'] ?? '') : $displayName) ?>" placeholder="Enter full name">
                             </div>
                             <div class="col-md-6">
                                 <label for="email" class="cp-form-label">Email Address *</label>

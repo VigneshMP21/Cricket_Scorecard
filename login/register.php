@@ -251,8 +251,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $role = 'player';
 
         try {
-            $stmt = $pdo->prepare("INSERT INTO users (name, email, password, role, phone, address, profile_image, profile_image_url, onesignal_player_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
-            if ($stmt->execute([$name, $email, $hashed_password, $role, $phone, $address, $profile_image, $cloudinary_image_url, $onesignal_player_id])) {
+            $stmt = $pdo->prepare("INSERT INTO users (name, full_name, email, password, role, phone, address, profile_image, profile_image_url, onesignal_player_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            if ($stmt->execute([$name, $name, $email, $hashed_password, $role, $phone, $address, $profile_image, $cloudinary_image_url, $onesignal_player_id])) {
                 $new_user_id = $pdo->lastInsertId();
                 $name_for_modal = $name;
                 $success = "Player registration successful! You can now login.";
