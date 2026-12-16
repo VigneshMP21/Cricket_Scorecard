@@ -1040,6 +1040,14 @@ require_once '../includes/header.php';
             const playerCard = document.querySelector(`.player-item[data-player-id="${playerId}"]`);
             if (!playerCard) return;
 
+            const deleteBtn = playerCard.querySelector('.delete-player-btn');
+            if (deleteBtn && deleteBtn.dataset.deleting === '1') return;
+            if (deleteBtn) {
+                deleteBtn.dataset.deleting = '1';
+                deleteBtn.style.pointerEvents = 'none';
+                deleteBtn.style.opacity = '0.5';
+            }
+
             // Make AJAX Request
             const formData = new FormData();
             formData.append('player_id', playerId);
@@ -1066,11 +1074,21 @@ require_once '../includes/header.php';
                         }
                     }, 500);
                 } else {
+                    if (deleteBtn) {
+                        deleteBtn.dataset.deleting = '0';
+                        deleteBtn.style.pointerEvents = '';
+                        deleteBtn.style.opacity = '';
+                    }
                     alert('Error: ' + (data.message || 'Failed to delete player.'));
                 }
             })
             .catch(error => {
                 console.error('Error:', error);
+                if (deleteBtn) {
+                    deleteBtn.dataset.deleting = '0';
+                    deleteBtn.style.pointerEvents = '';
+                    deleteBtn.style.opacity = '';
+                }
                 alert('An error occurred while deleting the player.');
             });
         };
