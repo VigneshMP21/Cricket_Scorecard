@@ -488,168 +488,361 @@ function generateRankingBanner($data)
 }
 
 /**
- * Generates a premium match banner from HTML/CSS
+ * Generates an open-stadium broadcast Match Announcement banner from HTML/CSS
  */
 function generateMatchBanner($data)
 {
+    $tournamentName = htmlspecialchars((string) ($data['tournament_name'] ?? 'Cricket Tournament'), ENT_QUOTES, 'UTF-8');
+    $teamAName = htmlspecialchars((string) ($data['teamA_name'] ?? 'Team A'), ENT_QUOTES, 'UTF-8');
+    $teamBName = htmlspecialchars((string) ($data['teamB_name'] ?? 'Team B'), ENT_QUOTES, 'UTF-8');
+    $teamALogo = htmlspecialchars((string) ($data['teamA_logo'] ?? ''), ENT_QUOTES, 'UTF-8');
+    $teamBLogo = htmlspecialchars((string) ($data['teamB_logo'] ?? ''), ENT_QUOTES, 'UTF-8');
+    $teamAColor = sanitizeBannerColor($data['teamA_color'] ?? '#F59E0B', '#F59E0B');
+    $teamBColor = sanitizeBannerColor($data['teamB_color'] ?? '#38BDF8', '#38BDF8');
+    $dateTime = htmlspecialchars((string) ($data['date_time'] ?? 'Date TBA'), ENT_QUOTES, 'UTF-8');
+    $venue = htmlspecialchars((string) ($data['venue'] ?? 'Venue TBA'), ENT_QUOTES, 'UTF-8');
+    $matchType = htmlspecialchars((string) ($data['match_type'] ?? 'League Match'), ENT_QUOTES, 'UTF-8');
+
     $calendarIcon = buildMatchInfoIcon('calendar');
     $locationIcon = buildMatchInfoIcon('location');
+    $trophyIcon = buildRankingCategoryIcon('pos');
 
     $html = "
     <div class='banner-container'>
-        <div class='tournament-tag'>{$data['tournament_name']}</div>
-        <div class='match-main'>
-            <div class='team-box'>
-                <div class='logo-wrapper teamA-border'><img src='{$data['teamA_logo']}' /></div>
-                <div class='team-name teamA-color'>{$data['teamA_name']}</div>
+        <div class='bg-scrim'></div>
+        <div class='frame-border'></div>
+        <div class='banner-content'>
+            <div class='top-bar'>
+                <div class='tournament-tag'>
+                    <span class='tag-icon'>{$trophyIcon}</span>
+                    <span>{$tournamentName}</span>
+                </div>
+                <div class='upcoming-pill'>
+                    <span class='upcoming-dot'></span>
+                    <span>UPCOMING MATCH</span>
+                </div>
             </div>
-            <div class='vs-box'>
-                <div class='vs-text'>VS</div>
-                <div class='match-type'>{$data['match_type']}</div>
+
+            <div class='match-arena'>
+                <div class='team-panel'>
+                    <div class='logo-ring' style='border-color: {$teamAColor};'>
+                        <div class='logo-wrapper'>
+                            <img src='{$teamALogo}' alt='{$teamAName}' />
+                        </div>
+                    </div>
+                    <div class='team-name'>{$teamAName}</div>
+                    <div class='team-accent' style='background: {$teamAColor};'></div>
+                </div>
+
+                <div class='vs-hub'>
+                    <div class='vs-badge'>VS</div>
+                    <div class='match-type-pill'>{$matchType}</div>
+                </div>
+
+                <div class='team-panel'>
+                    <div class='logo-ring' style='border-color: {$teamBColor};'>
+                        <div class='logo-wrapper'>
+                            <img src='{$teamBLogo}' alt='{$teamBName}' />
+                        </div>
+                    </div>
+                    <div class='team-name'>{$teamBName}</div>
+                    <div class='team-accent' style='background: {$teamBColor};'></div>
+                </div>
             </div>
-            <div class='team-box'>
-                <div class='logo-wrapper teamB-border'><img src='{$data['teamB_logo']}' /></div>
-                <div class='team-name teamB-color'>{$data['teamB_name']}</div>
-            </div>
-        </div>
-        <div class='match-footer'>
-            <div class='footer-item'>
-                <span class='footer-icon'>{$calendarIcon}</span>
-                <span>{$data['date_time']}</span>
-            </div>
-            <div class='footer-item'>
-                <span class='footer-icon'>{$locationIcon}</span>
-                <span>{$data['venue']}</span>
+
+            <div class='match-footer'>
+                <div class='footer-pill'>
+                    <span class='footer-icon'>{$calendarIcon}</span>
+                    <span>{$dateTime}</span>
+                </div>
+                <div class='footer-pill'>
+                    <span class='footer-icon'>{$locationIcon}</span>
+                    <span>{$venue}</span>
+                </div>
             </div>
         </div>
     </div>";
 
     $cloudName = $_ENV['CLOUDINARY_CLOUD_NAME'] ?? 'dffnuolqw';
+    $stadiumBg = "https://res.cloudinary.com/{$cloudName}/image/upload/v1777031427/Night-Lights-at-Narendra-Modi-Stadium_cbq1o1.webp";
     $css = "
-    @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&display=swap');
+    @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700;800;900&display=swap');
     * { margin: 0; padding: 0; box-sizing: border-box; }
-    body { width: 800px; height: 400px; font-family: 'Outfit', sans-serif; }
-    .banner-container { 
-        width: 800px; height: 400px; 
-        background: url('https://res.cloudinary.com/{$cloudName}/image/upload/v1777031427/Night-Lights-at-Narendra-Modi-Stadium_cbq1o1.webp') center/cover no-repeat;
-        padding: 30px; color: white; display: flex; flex-direction: column; justify-content: space-between;
-        position: relative;
+    body { width: 800px; height: 450px; font-family: 'Outfit', sans-serif; background: #050B16; overflow: hidden; }
+    .banner-container {
+        width: 800px; height: 450px; color: #F8FAFC; position: relative; overflow: hidden;
+        background:
+            radial-gradient(circle at 18% 52%, rgba(251, 191, 36, 0.14), transparent 36%),
+            radial-gradient(circle at 82% 52%, rgba(56, 189, 248, 0.14), transparent 36%),
+            linear-gradient(155deg, #071121 0%, #0D1D35 50%, #050C18 100%);
     }
     .banner-container::before {
-        content: ''; position: absolute; top: 0; left: 0; right: 0; bottom: 0;
-        background: rgba(0,0,0,0.4); z-index: 0;
+        content: ''; position: absolute; inset: 0;
+        background: url('{$stadiumBg}') center/cover no-repeat;
+        opacity: 0.80; z-index: 0;
     }
-    .tournament-tag, .match-main, .match-footer { position: relative; z-index: 1; }
-    .tournament-tag { 
-        align-self: center; background: rgba(0,0,0,0.6); 
-        padding: 6px 20px; border-radius: 50px; font-weight: 600;
-        font-size: 16px; color: #fbbf24; text-transform: uppercase; letter-spacing: 2px;
-        border: 1px solid rgba(251, 191, 36, 0.3);
+    .bg-scrim {
+        position: absolute; inset: 0; z-index: 1;
+        background: linear-gradient(180deg, rgba(4, 9, 20, 0.42) 0%, rgba(4, 9, 20, 0.14) 50%, rgba(4, 9, 20, 0.56) 100%);
     }
-    .match-main { display: flex; align-items: center; justify-content: space-around; flex-grow: 1; }
-    .team-box { text-align: center; width: 280px; }
-    .logo-wrapper { 
-        width: 140px; height: 140px; background: rgba(255,255,255,0.1); 
-        border-radius: 50%; display: flex; align-items: center; justify-content: center;
-        margin: 0 auto 15px;
-        box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+    .frame-border {
+        position: absolute; inset: 12px; z-index: 2; border-radius: 18px;
+        border: 1px solid rgba(255, 255, 255, 0.14); pointer-events: none;
     }
-    .teamA-border { border: 3px solid {$data['teamA_color']}; }
-    .teamB-border { border: 3px solid {$data['teamB_color']}; }
-    .logo-wrapper img { width: 100px; height: 100px; object-fit: contain; }
-    .team-name { font-size: 32px; font-weight: 800; text-shadow: 2px 2px 4px rgba(0,0,0,0.8); }
-    .teamA-color { color: {$data['teamA_color']}; }
-    .teamB-color { color: {$data['teamB_color']}; }
-    .vs-box { text-align: center; }
-    .vs-text { font-size: 80px; font-weight: 900; color: #ef4444; line-height: 1; text-shadow: 0 0 20px rgba(239, 68, 68, 0.5); }
-    .match-type { font-size: 16px; color: white; font-weight: 600; text-transform: uppercase; margin-top: 5px; }
-    .match-footer { 
-        display: flex; justify-content: center; gap: 40px; 
-        padding-top: 15px; background: rgba(0,0,0,0.6); border-radius: 10px;
+    .banner-content {
+        position: relative; z-index: 3; width: 100%; height: 100%;
+        display: flex; flex-direction: column; justify-content: space-between;
+        padding: 24px 34px 22px;
     }
-    .footer-item { font-size: 20px; color: white; font-weight: 600; display: flex; align-items: center; gap: 10px; padding: 10px; }
-    .footer-icon { width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
-    .footer-icon svg { width: 24px; height: 24px; display: block; }";
+    .top-bar {
+        display: flex; align-items: center; justify-content: center; gap: 12px;
+    }
+    .tournament-tag {
+        display: inline-flex; align-items: center; gap: 7px;
+        background: rgba(15, 23, 42, 0.80); padding: 6px 16px; border-radius: 999px;
+        font-weight: 700; font-size: 12.5px; color: #FDE68A; text-transform: uppercase; letter-spacing: 1.8px;
+        border: 1px solid rgba(251, 191, 36, 0.40); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+    }
+    .tag-icon { display: inline-flex; width: 15px; height: 15px; }
+    .tag-icon svg { width: 15px; height: 15px; display: block; }
+    .upcoming-pill {
+        display: inline-flex; align-items: center; gap: 7px;
+        background: rgba(245, 158, 11, 0.22); padding: 6px 14px; border-radius: 999px;
+        font-weight: 800; font-size: 11.5px; color: #FDE68A; letter-spacing: 1.5px;
+        border: 1px solid rgba(251, 191, 36, 0.50);
+    }
+    .upcoming-dot {
+        width: 8px; height: 8px; border-radius: 50%; background: #F59E0B;
+        box-shadow: 0 0 8px rgba(245, 158, 11, 0.9);
+    }
+    .match-arena {
+        display: flex; align-items: flex-start; justify-content: space-between; gap: 18px;
+        flex: 1; padding: 24px 20px 14px; margin: 12px 0;
+        background: rgba(8, 15, 30, 0.12);
+        border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 18px;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+    .team-panel {
+        flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+        text-align: center; min-width: 0; padding: 0 8px;
+    }
+    .logo-ring {
+        width: 146px; height: 146px; border-radius: 50%; padding: 4px; flex-shrink: 0;
+        border: 3px solid #FBBF24;
+        display: flex; align-items: center; justify-content: center;
+        margin: 0 auto 14px; background: rgba(15, 23, 42, 0.65);
+        box-shadow: 0 12px 28px rgba(0, 0, 0, 0.60);
+    }
+    .logo-wrapper {
+        width: 132px; height: 132px; border-radius: 50%; overflow: hidden; flex-shrink: 0;
+        background: #FFFFFF; display: flex; align-items: center; justify-content: center;
+        padding: 15px;
+    }
+    .logo-wrapper img {
+        width: 100%; height: 100%; object-fit: contain; display: block;
+    }
+    .team-name {
+        font-size: 21px; font-weight: 800; line-height: 1.2; color: #FFFFFF;
+        text-shadow: 0 2px 12px rgba(0, 0, 0, 0.95), 0 0 6px rgba(0, 0, 0, 0.85);
+        max-width: 248px; min-height: 50px; word-wrap: break-word;
+        display: flex; align-items: center; justify-content: center;
+    }
+    .team-accent {
+        width: 52px; height: 4px; border-radius: 999px; margin-top: 8px;
+    }
+    .vs-hub {
+        display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+        flex-shrink: 0; width: 146px; gap: 12px; padding-top: 40px;
+    }
+    .vs-badge {
+        width: 70px; height: 70px; border-radius: 50%;
+        display: flex; align-items: center; justify-content: center;
+        font-size: 27px; font-weight: 900; letter-spacing: 1px; color: #FFFFFF;
+        background: linear-gradient(135deg, #EF4444 0%, #B91C1C 100%);
+        border: 2px solid rgba(255, 255, 255, 0.35);
+        box-shadow: 0 0 0 6px rgba(239, 68, 68, 0.16), 0 10px 24px rgba(0, 0, 0, 0.50);
+    }
+    .match-type-pill {
+        background: rgba(255, 255, 255, 0.12); border: 1px solid rgba(255, 255, 255, 0.24);
+        color: #E2E8F0; padding: 5px 14px; border-radius: 999px;
+        font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 1.4px;
+        white-space: nowrap;
+    }
+    .match-footer {
+        display: flex; justify-content: center; gap: 12px; width: 100%; padding-top: 4px;
+    }
+    .footer-pill {
+        display: inline-flex; align-items: center; gap: 8px;
+        padding: 8px 20px; border-radius: 999px;
+        background: rgba(15, 23, 42, 0.80); border: 1px solid rgba(148, 163, 184, 0.26);
+        font-size: 15px; font-weight: 600; color: #F1F5F9;
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.32);
+        max-width: 355px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .footer-icon { width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .footer-icon svg { width: 18px; height: 18px; display: block; }";
 
-    $imageUrl = generateNotificationBannerViaApi($html, $css, 800, 400);
+    $imageUrl = generateNotificationBannerViaApi($html, $css, 800, 450);
     return uploadNotificationBannerToCloudinary($imageUrl, 'match_announcements');
 }
 
 /**
- * Generates a premium point table banner from HTML/CSS
+ * Generates an open-stadium Qualified Teams Points Table banner from HTML/CSS
  */
 function generatePointTableBanner($data)
 {
-    $rows_html = "";
-    foreach ($data['teams'] as $team) {
-        $row_class = $team['is_qualified'] ? 'qualified-row' : '';
-        $rows_html .= "
-        <div class='team-item $row_class'>
-            <div class='pos'>{$team['pos']}</div>
-            <div class='name'>{$team['team_name']}</div>
-            <div class='stat'>{$team['won']}</div>
-            <div class='stat'>{$team['lost']}</div>
-            <div class='stat pts'>{$team['points']}</div>
-            <div class='stat nrr'>{$team['nrr']}</div>
+    $tableName = htmlspecialchars((string) ($data['table_name'] ?? 'Points Table'), ENT_QUOTES, 'UTF-8');
+    $teams = array_values((array) ($data['teams'] ?? []));
+    $compact = count($teams) > 6;
+    $trophyIcon = buildRankingCategoryIcon('pos');
+
+    $rowsHtml = '';
+    foreach ($teams as $team) {
+        $isQualified = !empty($team['is_qualified']);
+        $rowClass = $isQualified ? 'team-item qualified-row' : 'team-item';
+        $pos = htmlspecialchars((string) ($team['pos'] ?? ''), ENT_QUOTES, 'UTF-8');
+        $teamName = htmlspecialchars((string) ($team['team_name'] ?? 'Team'), ENT_QUOTES, 'UTF-8');
+        $won = htmlspecialchars((string) ($team['won'] ?? 0), ENT_QUOTES, 'UTF-8');
+        $lost = htmlspecialchars((string) ($team['lost'] ?? 0), ENT_QUOTES, 'UTF-8');
+        $pts = htmlspecialchars((string) ($team['points'] ?? 0), ENT_QUOTES, 'UTF-8');
+        $nrr = htmlspecialchars((string) ($team['nrr'] ?? '0.000'), ENT_QUOTES, 'UTF-8');
+        $qBadge = $isQualified ? "<span class='q-badge'>Q</span>" : '';
+
+        $rowsHtml .= "
+        <div class='{$rowClass}'>
+            <div class='pos'>{$pos}</div>
+            <div class='name'>
+                <span class='team-title'>{$teamName}</span>
+                {$qBadge}
+            </div>
+            <div class='stat'>{$won}</div>
+            <div class='stat'>{$lost}</div>
+            <div class='stat pts'>{$pts}</div>
+            <div class='stat nrr'>{$nrr}</div>
         </div>";
     }
 
+    $compactClass = $compact ? 'is-compact' : '';
     $html = "
-    <div class='banner-container'>
-        <div class='table-name'>{$data['table_name']}</div>
-        <div class='subtitle'>Qualified Teams</div>
-        <div class='header-row'>
-            <div class='pos'>#</div>
-            <div class='name'>Team Name</div>
-            <div class='stat'>W</div>
-            <div class='stat'>L</div>
-            <div class='stat'>Pts</div>
-            <div class='stat'>NRR</div>
-        </div>
-        <div class='teams-list'>
-            $rows_html
+    <div class='banner-container {$compactClass}'>
+        <div class='bg-scrim'></div>
+        <div class='frame-border'></div>
+        <div class='banner-content'>
+            <div class='top-bar'>
+                <div class='kicker-pill'>
+                    <span class='kicker-icon'>{$trophyIcon}</span>
+                    <span>QUALIFIED TEAMS STANDINGS</span>
+                </div>
+            </div>
+            <div class='table-name'>{$tableName}</div>
+
+            <div class='standings-wrap'>
+                <div class='header-row'>
+                    <div class='pos'>#</div>
+                    <div class='name'>Team Name</div>
+                    <div class='stat'>W</div>
+                    <div class='stat'>L</div>
+                    <div class='stat'>Pts</div>
+                    <div class='stat nrr'>NRR</div>
+                </div>
+                <div class='teams-list'>
+                    {$rowsHtml}
+                </div>
+            </div>
         </div>
     </div>";
 
     $cloudName = $_ENV['CLOUDINARY_CLOUD_NAME'] ?? 'dffnuolqw';
+    $stadiumBg = "https://res.cloudinary.com/{$cloudName}/image/upload/v1778068401/cricket-46_1024422-11592_z50wdm.jpg";
     $css = "
-    @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&display=swap');
+    @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700;800;900&display=swap');
     * { margin: 0; padding: 0; box-sizing: border-box; }
-    body { width: 800px; height: 600px; font-family: 'Outfit', sans-serif; }
-    .banner-container { 
-        width: 800px; height: 600px; 
-        background: url('https://res.cloudinary.com/{$cloudName}/image/upload/v1778068401/cricket-46_1024422-11592_z50wdm.jpg') center/cover no-repeat;
-        padding: 40px; color: white; display: flex; flex-direction: column; align-items: center;
-        position: relative;
+    body { width: 800px; height: 600px; font-family: 'Outfit', sans-serif; background: #050B16; overflow: hidden; }
+    .banner-container {
+        width: 800px; height: 600px; color: #FFFFFF; position: relative; overflow: hidden;
+        background: linear-gradient(160deg, #071121 0%, #0D1D35 52%, #050C18 100%);
     }
     .banner-container::before {
-        content: ''; position: absolute; top: 0; left: 0; right: 0; bottom: 0;
-        background: rgba(0,0,0,0.65); z-index: 0;
+        content: ''; position: absolute; inset: 0;
+        background: url('{$stadiumBg}') center/cover no-repeat;
+        opacity: 0.80; z-index: 0;
     }
-    .table-name, .subtitle, .header-row, .teams-list { position: relative; z-index: 1; }
-    .table-name { font-size: 42px; font-weight: 800; color: #fbbf24; text-transform: uppercase; margin-bottom: 5px; text-align: center; text-shadow: 0 4px 10px rgba(0,0,0,0.5); }
-    .subtitle { font-size: 24px; font-weight: 600; color: #cbd5e1; margin-bottom: 30px; letter-spacing: 2px; }
-    .header-row { 
-        display: flex; width: 100%; background: rgba(255,255,255,0.15); 
-        padding: 12px 20px; border-radius: 12px; margin-bottom: 10px;
-        font-weight: 800; font-size: 18px; text-transform: uppercase; color: #94a3b8;
+    .bg-scrim {
+        position: absolute; inset: 0; z-index: 1;
+        background: linear-gradient(180deg, rgba(4, 9, 20, 0.44) 0%, rgba(4, 9, 20, 0.24) 50%, rgba(4, 9, 20, 0.56) 100%);
     }
-    .teams-list { width: 100%; display: flex; flex-direction: column; gap: 8px; }
-    .team-item { 
-        display: flex; width: 100%; background: rgba(255,255,255,0.08); 
-        padding: 15px 20px; border-radius: 12px; align-items: center;
-        font-size: 20px; font-weight: 600; border: 1px solid rgba(255,255,255,0.1);
+    .frame-border {
+        position: absolute; inset: 12px; z-index: 2; border-radius: 18px;
+        border: 1px solid rgba(255, 255, 255, 0.14); pointer-events: none;
     }
-    .qualified-row { 
-        background: rgba(16, 185, 129, 0.25);
-        border: 1px solid rgba(16, 185, 129, 0.5);
-        color: #dcfce7;
+    .banner-content {
+        position: relative; z-index: 3; width: 100%; height: 100%;
+        padding: 28px 38px 26px;
+        display: flex; flex-direction: column; align-items: center;
     }
-    .pos { width: 50px; color: #94a3b8; }
-    .name { flex: 1; }
-    .stat { width: 70px; text-align: center; }
-    .pts { color: #fbbf24; font-weight: 800; }
-    .nrr { width: 100px; font-family: monospace; color: #cbd5e1; }";
+    .top-bar {
+        display: flex; align-items: center; justify-content: center; margin-bottom: 8px;
+    }
+    .kicker-pill {
+        display: inline-flex; align-items: center; gap: 7px;
+        padding: 5px 15px; border-radius: 999px;
+        background: rgba(15, 23, 42, 0.78); border: 1px solid rgba(251, 191, 36, 0.42);
+        font-size: 11.5px; font-weight: 800; letter-spacing: 1.8px; color: #FDE68A;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+    }
+    .kicker-icon { width: 15px; height: 15px; display: inline-flex; }
+    .kicker-icon svg { width: 100%; height: 100%; display: block; }
+    .table-name {
+        font-size: 36px; font-weight: 800; color: #FBBF24; text-transform: uppercase;
+        text-align: center; letter-spacing: 1.2px; margin-bottom: 18px;
+        text-shadow: 0 3px 14px rgba(0, 0, 0, 0.85);
+    }
+    .standings-wrap {
+        width: 100%; flex: 1; display: flex; flex-direction: column;
+    }
+    .header-row {
+        display: flex; align-items: center; width: 100%;
+        background: rgba(15, 23, 42, 0.76);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        padding: 11px 18px; border-radius: 12px; margin-bottom: 10px;
+        font-weight: 800; font-size: 14px; text-transform: uppercase; letter-spacing: 1.4px; color: #CBD5E1;
+    }
+    .teams-list {
+        width: 100%; display: flex; flex-direction: column; gap: 8px;
+    }
+    .team-item {
+        display: flex; align-items: center; width: 100%;
+        background: rgba(15, 23, 42, 0.62);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        padding: 13px 18px; border-radius: 12px;
+        font-size: 18px; font-weight: 700; color: #F8FAFC;
+        box-shadow: 0 6px 16px rgba(0, 0, 0, 0.30);
+    }
+    .qualified-row {
+        background: rgba(6, 78, 59, 0.72);
+        border: 1px solid rgba(52, 211, 153, 0.52);
+        box-shadow: inset 4px 0 0 #10B981, 0 8px 18px rgba(0, 0, 0, 0.35);
+        color: #ECFDF5;
+    }
+    .is-compact .teams-list { gap: 6px; }
+    .is-compact .team-item { padding: 9px 16px; font-size: 16px; }
+    .pos { width: 48px; color: #94A3B8; font-weight: 800; }
+    .qualified-row .pos { color: #6EE7B7; }
+    .name {
+        flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding-right: 10px;
+    }
+    .team-title {
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .q-badge {
+        display: inline-flex; align-items: center; justify-content: center;
+        padding: 2px 7px; border-radius: 6px; flex-shrink: 0;
+        background: #10B981; color: #052E16;
+        font-size: 11px; font-weight: 900; letter-spacing: 0.5px;
+    }
+    .stat { width: 66px; text-align: center; font-variant-numeric: tabular-nums; }
+    .pts { color: #FBBF24; font-weight: 800; }
+    .nrr { width: 96px; font-family: ui-monospace, SFMono-Regular, monospace; font-size: 15px; color: #E2E8F0; text-align: right; }";
 
     $imageUrl = generateNotificationBannerViaApi($html, $css, 800, 600);
     return uploadNotificationBannerToCloudinary($imageUrl, 'point_table_announcements');
