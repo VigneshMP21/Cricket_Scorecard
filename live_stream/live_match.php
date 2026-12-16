@@ -22,8 +22,10 @@ if (!isset($_COOKIE['cpt_viewer_id'])) {
     <!-- FontAwesome -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link
-        href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800;900&family=Poppins:wght@300;400;500;600;700&display=swap"
+        href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Montserrat:wght@400;600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Poppins:wght@300;400;500;600;700&display=swap"
         rel="stylesheet">
     <!-- Custom CSS -->
     <link rel="stylesheet" href="live_match.css?v=<?php echo time(); ?>">
@@ -67,9 +69,8 @@ if (!isset($_COOKIE['cpt_viewer_id'])) {
             <!-- Current Play Status -->
             <div class="live-status-row">
                 <!-- Current Batters -->
-                <div class="table-container live-status-col">
-                    <h4 id="liveBattingHeader"
-                        style="padding:15px; border-bottom:1px solid #eee; color:var(--primary);"><i
+                <div class="table-container live-status-col live-batting-card">
+                    <h4 id="liveBattingHeader" class="live-card-heading live-card-heading-bat"><i
                             class="fas fa-bat-ball"></i> Batting</h4>
                     <table id="liveBattingTable">
                         <thead>
@@ -86,8 +87,8 @@ if (!isset($_COOKIE['cpt_viewer_id'])) {
                     </table>
                 </div>
                 <!-- Current Bowler -->
-                <div class="table-container live-status-col">
-                    <h4 id="liveBowlingHeader" style="padding:15px; border-bottom:1px solid #eee; color:var(--danger);">
+                <div class="table-container live-status-col live-bowling-card">
+                    <h4 id="liveBowlingHeader" class="live-card-heading live-card-heading-bowl">
                         <i class="fas fa-baseball-ball"></i> Bowling
                     </h4>
                     <table id="liveBowlingTable">
@@ -103,9 +104,9 @@ if (!isset($_COOKIE['cpt_viewer_id'])) {
                         </thead>
                         <tbody></tbody>
                     </table>
-                    <div style="padding:15px;">
-                        <small>Current Over:</small>
-                        <div id="liveBubbles" style="display:flex; gap:5px; margin-top:5px; flex-wrap:wrap;"></div>
+                    <div class="live-over-strip">
+                        <small class="live-over-label">Current Over</small>
+                        <div id="liveBubbles" style="display:flex; gap:6px; margin-top:6px; flex-wrap:wrap;"></div>
                     </div>
                 </div>
             </div>
@@ -115,13 +116,10 @@ if (!isset($_COOKIE['cpt_viewer_id'])) {
             </div>
 
             <!-- Target Section -->
-            <div id="targetSection" style="display:none; margin-top:10px; margin-bottom:15px;">
-                <div class="match-target-bar"
-                    style="background:#fff3e0; border-left:4px solid var(--accent); padding:10px 15px; border-radius:8px; display:flex; justify-content:space-between; align-items:center; box-shadow:var(--shadow);">
-                    <div style="font-weight:700; color:var(--text-primary);">TARGET: <span id="targetVal"
-                            style="font-size:1.2rem; color:var(--accent);">0</span></div>
-                    <div id="targetDesc" style="font-size:0.9rem; font-weight:600; color:var(--text-secondary);">Needs 0
-                        runs in 0 balls</div>
+            <div id="targetSection" style="display:none; margin-top:14px; margin-bottom:16px;">
+                <div class="match-target-bar">
+                    <div class="match-target-pill">TARGET <span id="targetVal">0</span></div>
+                    <div id="targetDesc" class="match-target-desc">Needs 0 runs in 0 balls</div>
                 </div>
             </div>
 
