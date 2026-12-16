@@ -238,7 +238,7 @@ function cpt_render_auth_end(bool $includeCropper = false): void
         <script src="../assets/vendor/cropperjs/cropper.min.js"></script>
     <?php endif; ?>
 
-    <script src="../assets/js/auth.js?v=20261211"></script>
+    <script src="../assets/js/auth.js?v=20261216a"></script>
 
     <!-- OneSignal Player ID Sync (Android WebView) -->
     <script>

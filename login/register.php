@@ -30,6 +30,89 @@ if (!isset($_SESSION['announcement_seen'])) {
     $show_announcement = true;
 }
 
+// Optimize and compress uploaded profile photo strictly under 2MB without visible quality loss
+function cpt_optimize_profile_image(string $sourcePath, string $ext, int $maxBytes = 2097151): bool
+{
+    if (!is_file($sourcePath)) {
+        return false;
+    }
+
+    if (!extension_loaded('gd')) {
+        $rawSize = @filesize($sourcePath);
+        return ($rawSize !== false && $rawSize > 0 && $rawSize <= $maxBytes);
+    }
+
+    $img = null;
+    if ($ext === 'jpg' || $ext === 'jpeg') {
+        $img = @imagecreatefromjpeg($sourcePath);
+        if ($img && function_exists('exif_read_data')) {
+            $exif = @exif_read_data($sourcePath);
+            $orientation = isset($exif['Orientation']) ? (int) $exif['Orientation'] : 1;
+            if ($orientation === 3) {
+                $img = imagerotate($img, 180, 0);
+            } elseif ($orientation === 6) {
+                $img = imagerotate($img, -90, 0);
+            } elseif ($orientation === 8) {
+                $img = imagerotate($img, 90, 0);
+            }
+        }
+    } elseif ($ext === 'png') {
+        $img = @imagecreatefrompng($sourcePath);
+    }
+
+    if (!$img) {
+        $rawSize = @filesize($sourcePath);
+        return ($rawSize !== false && $rawSize > 0 && $rawSize <= $maxBytes);
+    }
+
+    $origW = imagesx($img);
+    $origH = imagesy($img);
+    if ($origW <= 0 || $origH <= 0) {
+        imagedestroy($img);
+        return false;
+    }
+
+    $encodeAtSize = static function ($srcImg, int $srcW, int $srcH, int $maxDim, string $outPath, array $qualities) use ($maxBytes): bool {
+        $scale = min(1.0, $maxDim / max($srcW, $srcH));
+        $targetW = max(1, (int) round($srcW * $scale));
+        $targetH = max(1, (int) round($srcH * $scale));
+
+        $canvas = imagecreatetruecolor($targetW, $targetH);
+        $white = imagecolorallocate($canvas, 255, 255, 255);
+        imagefill($canvas, 0, 0, $white);
+        imagealphablending($canvas, true);
+        imagecopyresampled($canvas, $srcImg, 0, 0, 0, 0, $targetW, $targetH, $srcW, $srcH);
+
+        $ok = false;
+        foreach ($qualities as $quality) {
+            if (@imagejpeg($canvas, $outPath, $quality)) {
+                clearstatcache(true, $outPath);
+                $size = @filesize($outPath);
+                if ($size !== false && $size > 0 && $size <= $maxBytes) {
+                    $ok = true;
+                    break;
+                }
+            }
+        }
+
+        imagedestroy($canvas);
+        return $ok;
+    };
+
+    // Pass 1: preserve crisp avatar resolution up to 800px with high JPEG quality
+    $compressed = $encodeAtSize($img, $origW, $origH, 800, $sourcePath, [92, 88, 84, 80, 75]);
+
+    // Pass 2: safety fallback at 512px if source still exceeded 2MB
+    if (!$compressed) {
+        $compressed = $encodeAtSize($img, $origW, $origH, 512, $sourcePath, [88, 82, 76, 70]);
+    }
+
+    imagedestroy($img);
+    clearstatcache(true, $sourcePath);
+    $finalSize = @filesize($sourcePath);
+    return $compressed && $finalSize !== false && $finalSize > 0 && $finalSize <= $maxBytes;
+}
+
 // Process registration form
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $name = sanitize_input($_POST['name'] ?? '');
@@ -43,8 +126,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $onesignal_player_id = sanitize_input($_SESSION['player_id']);
     }
 
-    // Handle profile image upload
+    // Handle profile image upload (accepts up to 5MB, stores compressed <2MB)
     $profile_image = '';
+    $maxUploadBytes = 5 * 1024 * 1024;
+    $maxStoredBytes = (2 * 1024 * 1024) - 1;
     if (isset($_FILES['profile_image'])) {
         $fileErr = (int) $_FILES['profile_image']['error'];
         if ($fileErr === UPLOAD_ERR_OK) {
@@ -52,72 +137,52 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $filename = (string) $_FILES['profile_image']['name'];
             $ext = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
 
-            if ($_FILES['profile_image']['size'] > 2 * 1024 * 1024) {
-                $errors[] = "Profile image must be less than 2MB";
+            if ($_FILES['profile_image']['size'] > $maxUploadBytes) {
+                $errors[] = "Profile image must be 5MB or smaller";
             }
 
             if (empty($errors) && in_array($ext, $allowed, true)) {
                 $newname = uniqid() . '.jpg';
                 $destination = '../uploads/users/' . $newname;
                 if (move_uploaded_file($_FILES['profile_image']['tmp_name'], $destination)) {
-                    // Image optimization for OneSignal / avatar (GD 512x512)
-                    $source = $destination;
-                    $img = null;
-                    if ($ext === 'jpg' || $ext === 'jpeg') {
-                        $img = @imagecreatefromjpeg($source);
-                    } elseif ($ext === 'png') {
-                        $img = @imagecreatefrompng($source);
-                    }
+                    if (!cpt_optimize_profile_image($destination, $ext, $maxStoredBytes)) {
+                        @unlink($destination);
+                        $errors[] = "Unable to compress profile image under 2MB. Please try another photo.";
+                    } else {
+                        $profile_image = $newname;
 
-                    if ($img) {
-                        $original_width = imagesx($img);
-                        $original_height = imagesy($img);
-                        $size = 512;
-                        $tmp = imagecreatetruecolor($size, $size);
+                        // Cloudinary Upload (receives already-compressed <2MB image)
+                        $cloudinary_image_url = null;
+                        if ($cloud_name && $upload_preset) {
+                            $url = "https://api.cloudinary.com/v1_1/$cloud_name/image/upload";
+                            $post_fields = [
+                                'file' => new CURLFile($destination),
+                                'upload_preset' => $upload_preset
+                            ];
 
-                        if ($ext === 'png') {
-                            imagealphablending($tmp, false);
-                            imagesavealpha($tmp, true);
-                        }
+                            $ch = curl_init();
+                            curl_setopt($ch, CURLOPT_URL, $url);
+                            curl_setopt($ch, CURLOPT_POST, true);
+                            curl_setopt($ch, CURLOPT_POSTFIELDS, $post_fields);
+                            curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+                            curl_setopt($ch, CURLOPT_TIMEOUT, 20);
+                            curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
 
-                        imagecopyresampled($tmp, $img, 0, 0, 0, 0, $size, $size, $original_width, $original_height);
-                        imagejpeg($tmp, $source, 80);
-                        imagedestroy($img);
-                        imagedestroy($tmp);
-                    }
-                    $profile_image = $newname;
+                            $response = curl_exec($ch);
+                            error_log("Cloudinary Response: " . $response);
 
-                    // Cloudinary Upload
-                    $cloudinary_image_url = null;
-                    if ($cloud_name && $upload_preset) {
-                        $url = "https://api.cloudinary.com/v1_1/$cloud_name/image/upload";
-                        $post_fields = [
-                            'file' => new CURLFile($destination),
-                            'upload_preset' => $upload_preset
-                        ];
+                            if (curl_errno($ch)) {
+                                error_log("Cloudinary CURL Error: " . curl_error($ch));
+                            }
+                            curl_close($ch);
 
-                        $ch = curl_init();
-                        curl_setopt($ch, CURLOPT_URL, $url);
-                        curl_setopt($ch, CURLOPT_POST, true);
-                        curl_setopt($ch, CURLOPT_POSTFIELDS, $post_fields);
-                        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-                        curl_setopt($ch, CURLOPT_TIMEOUT, 20);
-                        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-
-                        $response = curl_exec($ch);
-                        error_log("Cloudinary Response: " . $response);
-
-                        if (curl_errno($ch)) {
-                            error_log("Cloudinary CURL Error: " . curl_error($ch));
-                        }
-                        curl_close($ch);
-
-                        $result = json_decode((string) $response, true);
-                        if (!empty($result['secure_url'])) {
-                            $cloudinary_image_url = $result['secure_url'];
-                            error_log("Cloudinary SUCCESS: " . $cloudinary_image_url);
-                        } else {
-                            error_log("Cloudinary FAILED RESPONSE: " . $response);
+                            $result = json_decode((string) $response, true);
+                            if (!empty($result['secure_url'])) {
+                                $cloudinary_image_url = $result['secure_url'];
+                                error_log("Cloudinary SUCCESS: " . $cloudinary_image_url);
+                            } else {
+                                error_log("Cloudinary FAILED RESPONSE: " . $response);
+                            }
                         }
                     }
                 } else {
@@ -129,7 +194,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($fileErr === UPLOAD_ERR_NO_FILE) {
             $errors[] = "Player profile photo is required";
         } else {
-            $errors[] = "Failed to upload profile image. Please ensure the file is under 2MB.";
+            $errors[] = "Failed to upload profile image. Please ensure the file is 5MB or smaller.";
         }
     } else {
         $errors[] = "Player profile photo is required";
@@ -539,7 +604,7 @@ cpt_render_auth_start([
                 </div>
                 <div class="cpt-upload-meta">
                     <p id="uploadZoneTitle" class="cpt-upload-title">Upload Player Photo</p>
-                    <p id="uploadZoneSub" class="cpt-upload-sub">Drag &amp; drop here or browse &bull; JPG, PNG up to 2MB</p>
+                    <p id="uploadZoneSub" class="cpt-upload-sub">Drag &amp; drop here or browse &bull; JPG, PNG up to 5MB (saved &lt;2MB)</p>
                 </div>
             </div>
 

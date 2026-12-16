@@ -445,9 +445,9 @@
         return;
       }
 
-      if (file.size > 2 * 1024 * 1024) {
+      if (file.size > 5 * 1024 * 1024) {
         restoreSavedFileIfCancelled();
-        showPhotoError('Image must be 2MB or smaller.');
+        showPhotoError('Image must be 5MB or smaller.');
         return;
       }
 
@@ -542,7 +542,47 @@
       }
     });
 
-    function applyCroppedBlob(blob, filename, mime) {
+    function canvasToBlobAsync(canvas, mime, quality) {
+      return new Promise((resolve) => {
+        canvas.toBlob((blob) => resolve(blob), mime, quality);
+      });
+    }
+
+    async function compressCanvasUnderTwoMb(sourceCanvas) {
+      const targetMaxBytes = 2 * 1024 * 1024 - 1;
+      const qualitySteps = [0.92, 0.88, 0.84, 0.8, 0.75];
+
+      for (const quality of qualitySteps) {
+        const blob = await canvasToBlobAsync(sourceCanvas, 'image/jpeg', quality);
+        if (blob && blob.size <= targetMaxBytes) {
+          return { blob, width: sourceCanvas.width };
+        }
+      }
+
+      // Safety fallback at 512x512 if high-res canvas stayed above 2MB
+      const fallbackCanvas = document.createElement('canvas');
+      fallbackCanvas.width = 512;
+      fallbackCanvas.height = 512;
+      const fCtx = fallbackCanvas.getContext('2d');
+      if (fCtx) {
+        fCtx.fillStyle = '#ffffff';
+        fCtx.fillRect(0, 0, 512, 512);
+        fCtx.imageSmoothingEnabled = true;
+        fCtx.imageSmoothingQuality = 'high';
+        fCtx.drawImage(sourceCanvas, 0, 0, 512, 512);
+        for (const quality of [0.88, 0.82, 0.76]) {
+          const blob = await canvasToBlobAsync(fallbackCanvas, 'image/jpeg', quality);
+          if (blob && blob.size <= targetMaxBytes) {
+            return { blob, width: 512 };
+          }
+        }
+      }
+
+      const lastBlob = await canvasToBlobAsync(sourceCanvas, 'image/jpeg', 0.75);
+      return { blob: lastBlob, width: sourceCanvas.width };
+    }
+
+    function applyCroppedBlob(blob, filename, mime, pixelSize = 512) {
       const croppedFile = new File([blob], filename, { type: mime });
       croppedFile.cropped = true;
       savedCroppedFile = croppedFile;
@@ -559,28 +599,42 @@
       uploadZone.classList.add('has-file');
       clearPhotoError();
 
-      const sizeKb = Math.max(1, Math.round(blob.size / 1024));
+      const sizeLabel = blob.size >= 1024 * 1024
+        ? `${(blob.size / (1024 * 1024)).toFixed(2)} MB`
+        : `${Math.max(1, Math.round(blob.size / 1024))} KB`;
       if (uploadTitle) uploadTitle.textContent = 'Player photo ready';
-      if (uploadSub) uploadSub.textContent = `512 × 512 cropped • ${sizeKb} KB`;
+      if (uploadSub) uploadSub.textContent = `${pixelSize} × ${pixelSize} optimized • ${sizeLabel}`;
       if (browseBtn) browseBtn.textContent = 'Change Photo';
 
       cropModal.hide();
     }
 
-    cropBtn?.addEventListener('click', () => {
+    cropBtn?.addEventListener('click', async () => {
       if (!cropper) return;
-      const canvas = cropper.getCroppedCanvas({ width: 512, height: 512 });
-      canvas.toBlob((pngBlob) => {
-        if (!pngBlob) return;
-        // Guarantee <= 2MB backend limit
-        if (pngBlob.size <= 2 * 1024 * 1024) {
-          applyCroppedBlob(pngBlob, 'profile_cropped.png', 'image/png');
-        } else {
-          canvas.toBlob((jpgBlob) => {
-            if (jpgBlob) applyCroppedBlob(jpgBlob, 'profile_cropped.jpg', 'image/jpeg');
-          }, 'image/jpeg', 0.9);
+      const origHtml = cropBtn.innerHTML;
+      cropBtn.disabled = true;
+      cropBtn.textContent = 'Optimizing...';
+
+      try {
+        const cropData = cropper.getData(true);
+        const outputDim = Math.max(512, Math.min(800, Math.round(cropData.width || 800)));
+        const canvas = cropper.getCroppedCanvas({
+          width: outputDim,
+          height: outputDim,
+          fillColor: '#ffffff',
+          imageSmoothingEnabled: true,
+          imageSmoothingQuality: 'high',
+        });
+        if (!canvas) return;
+
+        const { blob, width } = await compressCanvasUnderTwoMb(canvas);
+        if (blob) {
+          applyCroppedBlob(blob, 'profile_cropped.jpg', 'image/jpeg', width);
         }
-      }, 'image/png');
+      } finally {
+        cropBtn.disabled = false;
+        cropBtn.innerHTML = origHtml;
+      }
     });
 
     removeBtn?.addEventListener('click', () => {
@@ -594,7 +648,7 @@
       previewImg.classList.remove('is-visible');
       uploadZone.classList.remove('has-file');
       if (uploadTitle) uploadTitle.textContent = 'Upload Player Photo';
-      if (uploadSub) uploadSub.textContent = 'Drag & drop here or browse • JPG, PNG up to 2MB';
+      if (uploadSub) uploadSub.textContent = 'Drag & drop here or browse • JPG, PNG up to 5MB (saved <2MB)';
       if (browseBtn) browseBtn.textContent = 'Browse Files';
       browseBtn?.focus();
     });
