@@ -110,27 +110,67 @@ function uploadNotificationBannerToCloudinary(?string $imageUrl, string $folder)
     return $imageUrl;
 }
 
+function buildRankingCategoryIcon(string $type): string
+{
+    if ($type === 'batsman') {
+        return "
+        <svg viewBox='0 0 24 24' fill='none' xmlns='http://www.w3.org/2000/svg' aria-hidden='true'>
+            <path d='M16.5 3.5L20.5 7.5L10.5 17.5L6.5 13.5L16.5 3.5Z' fill='#FBBF24' stroke='#FEF3C7' stroke-width='1.4' stroke-linejoin='round'/>
+            <path d='M8.5 15.5L4.2 19.8' stroke='#FDE68A' stroke-width='2.4' stroke-linecap='round'/>
+            <circle cx='6' cy='6' r='2.3' fill='#EF4444' stroke='#FCA5A5' stroke-width='1.1'/>
+        </svg>";
+    }
+
+    if ($type === 'bowler') {
+        return "
+        <svg viewBox='0 0 24 24' fill='none' xmlns='http://www.w3.org/2000/svg' aria-hidden='true'>
+            <circle cx='12' cy='12' r='8.5' fill='#DC2626' stroke='#FCA5A5' stroke-width='1.5'/>
+            <path d='M7.2 6.8C9.8 9.8 9.8 14.2 7.2 17.2M16.8 6.8C14.2 9.8 14.2 14.2 16.8 17.2' stroke='#FEF2F2' stroke-width='1.5' stroke-linecap='round' stroke-dasharray='1.8 1.8'/>
+        </svg>";
+    }
+
+    return "
+    <svg viewBox='0 0 24 24' fill='none' xmlns='http://www.w3.org/2000/svg' aria-hidden='true'>
+        <path d='M8 4H16V8.2C16 10.6 14.2 12.5 12 12.5C9.8 12.5 8 10.6 8 8.2V4Z' fill='#FBBF24'/>
+        <path d='M12 12.5V16.8M8.8 19.8H15.2' stroke='#FDE68A' stroke-width='2' stroke-linecap='round'/>
+        <path d='M8 5.4H5.2C4.7 5.4 4.3 5.8 4.3 6.3V7.2C4.3 9.2 5.8 10.7 7.8 10.7H8.3' stroke='#FBBF24' stroke-width='1.7' stroke-linecap='round'/>
+        <path d='M16 5.4H18.8C19.3 5.4 19.7 5.8 19.7 6.3V7.2C19.7 9.2 18.2 10.7 16.2 10.7H15.7' stroke='#FBBF24' stroke-width='1.7' stroke-linecap='round'/>
+    </svg>";
+}
+
 function buildRankingMedalMarkup(int $rank): string
 {
     $medalConfig = [
-        1 => ['fill' => '#fbbf24', 'stroke' => '#b45309', 'label' => '1'],
-        2 => ['fill' => '#d1d5db', 'stroke' => '#6b7280', 'label' => '2'],
-        3 => ['fill' => '#d97706', 'stroke' => '#92400e', 'label' => '3'],
+        1 => ['fill' => '#FBBF24', 'ring' => '#FEF3C7', 'stroke' => '#B45309', 'ribbonL' => '#B45309', 'ribbonR' => '#D97706', 'label' => '#1'],
+        2 => ['fill' => '#E2E8F0', 'ring' => '#FFFFFF', 'stroke' => '#64748B', 'ribbonL' => '#1E40AF', 'ribbonR' => '#2563EB', 'label' => '#2'],
+        3 => ['fill' => '#D97706', 'ring' => '#FDE68A', 'stroke' => '#78350F', 'ribbonL' => '#991B1B', 'ribbonR' => '#B91C1C', 'label' => '#3'],
     ];
 
-    $config = $medalConfig[$rank] ?? ['fill' => '#f59e0b', 'stroke' => '#78350f', 'label' => (string) $rank];
-    $fill = $config['fill'];
-    $stroke = $config['stroke'];
-    $label = $config['label'];
+    $c = $medalConfig[$rank] ?? ['fill' => '#F59E0B', 'ring' => '#FDE68A', 'stroke' => '#78350F', 'ribbonL' => '#1E293B', 'ribbonR' => '#334155', 'label' => '#' . $rank];
 
     return "
-    <svg viewBox='0 0 64 72' xmlns='http://www.w3.org/2000/svg' aria-hidden='true'>
-        <path d='M18 2h12l4 18H22z' fill='#2563eb'/>
-        <path d='M34 2h12l-4 18H30z' fill='#dc2626'/>
-        <circle cx='32' cy='42' r='18' fill='{$fill}' stroke='{$stroke}' stroke-width='4'/>
-        <circle cx='32' cy='42' r='11' fill='rgba(255,255,255,0.22)'/>
-        <text x='32' y='48' text-anchor='middle' font-size='20' font-weight='800' font-family='Outfit, sans-serif' fill='#111827'>{$label}</text>
+    <svg viewBox='0 0 56 64' xmlns='http://www.w3.org/2000/svg' aria-hidden='true'>
+        <path d='M16 2h10l3 16H19z' fill='{$c['ribbonL']}'/>
+        <path d='M30 2h10l-3 16H27z' fill='{$c['ribbonR']}'/>
+        <circle cx='28' cy='38' r='17' fill='{$c['fill']}' stroke='{$c['stroke']}' stroke-width='3'/>
+        <circle cx='28' cy='38' r='12' fill='none' stroke='{$c['ring']}' stroke-width='1.2' opacity='0.7'/>
+        <text x='28' y='43' text-anchor='middle' font-size='14' font-weight='900' font-family='Barlow Condensed, Outfit, sans-serif' fill='#0B1628'>{$c['label']}</text>
     </svg>";
+}
+
+function buildRankingCrownMarkup(): string
+{
+    return "
+    <svg viewBox='0 0 36 24' fill='none' xmlns='http://www.w3.org/2000/svg' aria-hidden='true'>
+        <path d='M3 19L6.5 6L13.5 12.5L18 3L22.5 12.5L29.5 6L33 19H3Z' fill='#FBBF24' stroke='#FEF3C7' stroke-width='1.5' stroke-linejoin='round'/>
+        <rect x='4' y='20' width='28' height='2.6' rx='1.3' fill='#F59E0B'/>
+    </svg>";
+}
+
+function sanitizeBannerColor(?string $color, string $fallback = '#FBBF24'): string
+{
+    $c = trim((string) $color);
+    return preg_match('/^#[0-9A-Fa-f]{3,8}$/', $c) ? $c : $fallback;
 }
 
 function buildMatchInfoIcon(string $type): string
@@ -152,93 +192,298 @@ function buildMatchInfoIcon(string $type): string
 }
 
 /**
- * Generates a premium ranking banner from HTML/CSS
+ * Generates an IPL/ICC-inspired broadcast podium leaderboard banner from HTML/CSS
  */
 function generateRankingBanner($data)
 {
-    $players_html = "";
-    
-    foreach ($data['players'] as $index => $player) {
-        $rank = $index + 1;
+    $type = (string) ($data['type'] ?? 'pos');
+    $title = htmlspecialchars((string) ($data['title'] ?? 'League Leaderboard'), ENT_QUOTES, 'UTF-8');
+    $rawPlayers = array_values(array_slice((array) ($data['players'] ?? []), 0, 3));
+    if (empty($rawPlayers)) {
+        return null;
+    }
+
+    $themes = [
+        'batsman' => [
+            'kicker' => 'ORANGE CAP LEADERBOARD',
+            'accent' => '#F59E0B',
+            'accentSoft' => 'rgba(245, 158, 11, 0.22)',
+            'accentBorder' => 'rgba(251, 191, 36, 0.50)',
+            'glow' => 'rgba(245, 158, 11, 0.24)',
+            'footerTag' => 'TOP RUN SCORERS & STRIKERS',
+        ],
+        'bowler' => [
+            'kicker' => 'BOWLING MASTERS LEADERBOARD',
+            'accent' => '#38BDF8',
+            'accentSoft' => 'rgba(56, 189, 248, 0.20)',
+            'accentBorder' => 'rgba(56, 189, 248, 0.50)',
+            'glow' => 'rgba(16, 185, 129, 0.24)',
+            'footerTag' => 'WICKET TAKERS & ECONOMY LEADERS',
+        ],
+        'pos' => [
+            'kicker' => 'MVP CHAMPIONSHIP LEADERBOARD',
+            'accent' => '#FBBF24',
+            'accentSoft' => 'rgba(251, 191, 36, 0.22)',
+            'accentBorder' => 'rgba(251, 191, 36, 0.55)',
+            'glow' => 'rgba(212, 168, 67, 0.26)',
+            'footerTag' => 'PLAYER OF THE SERIES CONTENDERS',
+        ],
+    ];
+    $theme = $themes[$type] ?? $themes['pos'];
+    $categoryIcon = buildRankingCategoryIcon($type);
+
+    // Order slots for broadcast podium when 3 players exist: #2 (left), #1 (center hero), #3 (right)
+    $indexedPlayers = [];
+    foreach ($rawPlayers as $idx => $pl) {
+        $indexedPlayers[] = ['rank' => $idx + 1, 'player' => $pl];
+    }
+    if (count($indexedPlayers) === 3) {
+        $orderedSlots = [$indexedPlayers[1], $indexedPlayers[0], $indexedPlayers[2]];
+    } else {
+        $orderedSlots = $indexedPlayers;
+    }
+
+    $playersHtml = '';
+    foreach ($orderedSlots as $slot) {
+        $rank = (int) $slot['rank'];
+        $player = $slot['player'];
+        $pName = htmlspecialchars((string) ($player['player_name'] ?? 'Player'), ENT_QUOTES, 'UTF-8');
+        $tName = htmlspecialchars((string) ($player['team_name'] ?? 'No Team'), ENT_QUOTES, 'UTF-8');
+        $tColor = sanitizeBannerColor($player['team_color'] ?? '#FBBF24');
+        $pImg = htmlspecialchars((string) ($player['player_image'] ?? ''), ENT_QUOTES, 'UTF-8');
+        $pScore = htmlspecialchars((string) ($player['score'] ?? '0'), ENT_QUOTES, 'UTF-8');
+
         $medal = buildRankingMedalMarkup($rank);
-        $players_html .= "
-        <div class='player-card'>
-            <div class='image-wrapper' style='border-color: {$player['team_color']}'>
-                <div class='rank-badge'>$medal</div>
-                <img src='{$player['player_image']}' class='player-img' />
+        $crown = $rank === 1 ? "<div class='hero-crown'>" . buildRankingCrownMarkup() . "</div>" : '';
+        $cardClass = $rank === 1 ? 'podium-card podium-card--first' : ($rank === 2 ? 'podium-card podium-card--second' : 'podium-card podium-card--third');
+        $tierLabel = $rank === 1 ? 'LEADER' : ($rank === 2 ? 'RUNNER UP' : '3RD PLACE');
+
+        $playersHtml .= "
+        <div class='{$cardClass}'>
+            <div class='card-top-bar' style='background: linear-gradient(90deg, transparent, {$tColor}, transparent);'></div>
+            {$crown}
+            <div class='tier-chip'>{$tierLabel}</div>
+            <div class='avatar-stage'>
+                <div class='avatar-ring' style='border-color: {$tColor}; box-shadow: 0 0 24px rgba(0,0,0,0.65);'>
+                    <img src='{$pImg}' class='player-img' alt='{$pName}' />
+                </div>
+                <div class='rank-medal'>{$medal}</div>
             </div>
-            <div class='player-name'>{$player['player_name']}</div>
-            <div class='team-name' style='color: {$player['team_color']}'>{$player['team_name']}</div>
-            <div class='score-badge'>{$player['score']} Pts</div>
+            <div class='player-name'>{$pName}</div>
+            <div class='team-pill'>
+                <span class='team-dot' style='background: {$tColor};'></span>
+                <span class='team-label'>{$tName}</span>
+            </div>
+            <div class='points-pill'>
+                <span class='points-val'>{$pScore}</span>
+                <span class='points-unit'>PTS</span>
+            </div>
         </div>";
     }
 
     $html = "
     <div class='banner-container'>
-        <div class='title-tag'>{$data['title']}</div>
-        <div class='players-row'>
-            $players_html
+        <div class='bg-scrim'></div>
+        <div class='pitch-lines'></div>
+        <div class='frame-border'></div>
+        <div class='banner-inner'>
+            <div class='top-bar'>
+                <div class='league-chip'>
+                    <span class='league-dot'></span>
+                    <span>CPT LEAGUE OFFICIAL</span>
+                </div>
+                <div class='kicker-pill'>
+                    <span class='kicker-icon'>{$categoryIcon}</span>
+                    <span>{$theme['kicker']}</span>
+                </div>
+            </div>
+
+            <div class='headline-wrap'>
+                <div class='headline-text'>{$title}</div>
+                <div class='headline-rule'></div>
+            </div>
+
+            <div class='podium-row'>
+                {$playersHtml}
+            </div>
+
+            <div class='footer-bar'>
+                <span>OFFICIAL TOURNAMENT STANDINGS</span>
+                <span class='footer-accent'>{$theme['footerTag']}</span>
+            </div>
         </div>
     </div>";
 
     $cloudName = $_ENV['CLOUDINARY_CLOUD_NAME'] ?? 'dffnuolqw';
+    $stadiumBg = "https://res.cloudinary.com/{$cloudName}/image/upload/v1777031427/Night-Lights-at-Narendra-Modi-Stadium_cbq1o1.webp";
     $css = "
-    @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&display=swap');
+    @import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=Outfit:wght@500;600;700;800;900&display=swap');
     * { margin: 0; padding: 0; box-sizing: border-box; }
-    body { width: 800px; height: 400px; font-family: 'Outfit', sans-serif; }
-    .banner-container { 
-        width: 800px; height: 400px; 
-        background: url('https://res.cloudinary.com/{$cloudName}/image/upload/v1777033632/icc-world-cup-cricket-stadium-background-with-flag-trophy-vector-wallpaper-design-illustration_837518-24365_ftswsn.jpg') center/cover no-repeat;
-        display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
-        padding: 25px 20px; position: relative;
+    body { width: 800px; height: 450px; font-family: 'Outfit', sans-serif; background: #050B14; overflow: hidden; }
+    .banner-container {
+        width: 800px; height: 450px; position: relative; color: #F8FAFC; overflow: hidden;
+        background:
+            radial-gradient(circle at 50% 10%, {$theme['glow']}, transparent 46%),
+            radial-gradient(circle at 15% 85%, rgba(8, 127, 91, 0.20), transparent 42%),
+            linear-gradient(160deg, #061020 0%, #0B1628 52%, #050B14 100%);
     }
     .banner-container::before {
-        content: ''; position: absolute; top: 0; left: 0; right: 0; bottom: 0;
-        background: rgba(0,0,0,0.4); z-index: 0;
+        content: ''; position: absolute; inset: 0;
+        background: url('{$stadiumBg}') center/cover no-repeat;
+        opacity: 0.80; z-index: 0;
     }
-    .title-tag, .players-row { position: relative; z-index: 1; }
-    .title-tag { 
-        background: #fbbf24; color: #000; padding: 8px 30px; border-radius: 50px; 
-        font-weight: 800; font-size: 24px; text-transform: uppercase; letter-spacing: 2px;
-        margin-bottom: 25px; box-shadow: 0 10px 30px rgba(251, 191, 36, 0.4);
+    .bg-scrim {
+        position: absolute; inset: 0; z-index: 1;
+        background: linear-gradient(180deg, rgba(4, 9, 20, 0.38) 0%, rgba(4, 9, 20, 0.14) 50%, rgba(4, 9, 20, 0.54) 100%);
     }
-    .players-row { 
-        display: flex; justify-content: center; align-items: flex-start; width: 100%; gap: 20px;
+    .pitch-lines {
+        position: absolute; inset: 0; z-index: 1; opacity: 0.16;
+        background-image: repeating-linear-gradient(125deg, transparent, transparent 48px, rgba(251, 191, 36, 0.14) 48px, rgba(251, 191, 36, 0.14) 49px);
     }
-    .player-card { display: flex; flex-direction: column; align-items: center; text-align: center; width: 230px; }
-    .image-wrapper { 
-        position: relative; width: 150px; height: 150px; 
-        border: 4px solid #fff; border-radius: 12px; overflow: hidden;
-        background: rgba(255,255,255,0.1); margin-bottom: 12px;
-        box-shadow: 0 12px 25px rgba(0,0,0,0.5);
+    .frame-border {
+        position: absolute; inset: 10px; border-radius: 16px;
+        border: 1px solid rgba(251, 191, 36, 0.28); z-index: 2; pointer-events: none;
     }
-    .rank-badge {
-        position: absolute; top: 8px; left: 8px; width: 46px; height: 52px;
-        display: flex; align-items: center; justify-content: center; z-index: 2;
-        filter: drop-shadow(0 6px 10px rgba(0,0,0,0.45));
+    .banner-inner {
+        position: relative; z-index: 3; width: 100%; height: 100%;
+        padding: 20px 28px 16px;
+        display: flex; flex-direction: column; justify-content: space-between;
     }
-    .rank-badge svg {
-        width: 100%; height: 100%; display: block;
+    .top-bar {
+        display: flex; align-items: center; justify-content: space-between;
     }
-    .player-img { width: 100%; height: 100%; object-fit: cover; }
-    .player-name { 
-        font-size: 28px; font-weight: 800; color: #ffffff; 
-        text-shadow: 0 4px 8px rgba(0,0,0,0.9); 
-        white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 100%; 
-        margin-top: 5px;
+    .league-chip {
+        display: inline-flex; align-items: center; gap: 7px;
+        padding: 5px 12px; border-radius: 999px;
+        background: rgba(15, 23, 42, 0.78); border: 1px solid rgba(255, 255, 255, 0.16);
+        font-size: 10.5px; font-weight: 800; letter-spacing: 1.6px; color: #E2E8F0;
     }
-    .team-name { 
-        font-size: 16px; font-weight: 700; text-transform: uppercase; 
-        margin-top: 2px; letter-spacing: 1.5px;
-        text-shadow: 0 2px 4px rgba(0,0,0,0.8);
+    .league-dot {
+        width: 7px; height: 7px; border-radius: 50%; background: #10B981;
+        box-shadow: 0 0 8px #10B981;
     }
-    .score-badge { 
-        margin-top: 10px; background: #fbbf24; color: #000;
-        padding: 4px 15px; border-radius: 50px; font-size: 15px; font-weight: 800;
-        box-shadow: 0 4px 10px rgba(251, 191, 36, 0.3);
-    }";
+    .kicker-pill {
+        display: inline-flex; align-items: center; gap: 7px;
+        padding: 5px 13px; border-radius: 999px;
+        background: {$theme['accentSoft']}; border: 1px solid {$theme['accentBorder']};
+        font-size: 10.5px; font-weight: 800; letter-spacing: 1.4px; color: #FEF3C7;
+    }
+    .kicker-icon { width: 15px; height: 15px; display: inline-flex; }
+    .kicker-icon svg { width: 100%; height: 100%; display: block; }
+    .headline-wrap {
+        text-align: center; margin-top: 2px;
+    }
+    .headline-text {
+        font-family: 'Barlow Condensed', 'Outfit', sans-serif;
+        font-size: 34px; font-weight: 800; line-height: 1; letter-spacing: 2px;
+        text-transform: uppercase; color: #FFFFFF;
+        text-shadow: 0 4px 16px rgba(0, 0, 0, 0.65);
+    }
+    .headline-rule {
+        width: 110px; height: 3px; border-radius: 999px; margin: 6px auto 0;
+        background: linear-gradient(90deg, transparent, {$theme['accent']}, transparent);
+    }
+    .podium-row {
+        display: flex; align-items: flex-end; justify-content: center; gap: 18px;
+        margin: 18px 0 4px;
+    }
+    .podium-card {
+        position: relative; width: 224px; padding: 14px 12px 13px;
+        border-radius: 16px; text-align: center;
+        background: linear-gradient(170deg, rgba(16, 30, 52, 0.90) 0%, rgba(6, 13, 25, 0.96) 100%);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        box-shadow: 0 16px 32px rgba(0, 0, 0, 0.52);
+        display: flex; flex-direction: column; align-items: center;
+        overflow: visible;
+    }
+    .podium-card--first {
+        width: 252px; padding: 16px 14px 15px;
+        border: 1.5px solid rgba(251, 191, 36, 0.65);
+        background: linear-gradient(168deg, rgba(27, 45, 76, 0.94) 0%, rgba(7, 15, 29, 0.98) 100%);
+        box-shadow: 0 20px 42px rgba(0, 0, 0, 0.7), 0 0 28px {$theme['glow']};
+    }
+    .podium-card--second {
+        border-color: rgba(203, 213, 225, 0.35);
+    }
+    .podium-card--third {
+        border-color: rgba(217, 119, 6, 0.40);
+    }
+    .card-top-bar {
+        position: absolute; top: 0; left: 16px; right: 16px; height: 2px; border-radius: 2px;
+    }
+    .hero-crown {
+        position: absolute; top: -17px; left: 50%; transform: translateX(-50%);
+        width: 34px; height: 22px; filter: drop-shadow(0 4px 8px rgba(0,0,0,0.65));
+    }
+    .hero-crown svg { width: 100%; height: 100%; display: block; }
+    .tier-chip {
+        font-size: 9.5px; font-weight: 800; letter-spacing: 1.5px;
+        color: #94A3B8; margin-bottom: 8px; text-transform: uppercase;
+    }
+    .podium-card--first .tier-chip { color: #FDE68A; }
+    .avatar-stage {
+        position: relative; margin-bottom: 10px;
+    }
+    .avatar-ring {
+        width: 96px; height: 96px; border-radius: 50%; border: 3px solid #FBBF24;
+        padding: 3px; background: rgba(15, 23, 42, 0.9); overflow: hidden;
+    }
+    .podium-card--first .avatar-ring {
+        width: 112px; height: 112px; border-width: 3.5px;
+    }
+    .player-img {
+        width: 100%; height: 100%; border-radius: 50%; object-fit: cover; object-position: top; display: block;
+    }
+    .rank-medal {
+        position: absolute; bottom: -6px; right: -8px; width: 34px; height: 39px;
+        filter: drop-shadow(0 4px 8px rgba(0,0,0,0.6));
+    }
+    .podium-card--first .rank-medal {
+        width: 38px; height: 44px; bottom: -6px; right: -6px;
+    }
+    .rank-medal svg { width: 100%; height: 100%; display: block; }
+    .player-name {
+        width: 100%; font-family: 'Barlow Condensed', 'Outfit', sans-serif;
+        font-size: 23px; font-weight: 800; letter-spacing: 0.6px; color: #FFFFFF;
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.1;
+    }
+    .podium-card--first .player-name { font-size: 26px; }
+    .team-pill {
+        display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+        max-width: 100%; margin-top: 4px;
+    }
+    .team-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+    .team-label {
+        font-size: 11px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase;
+        color: #CBD5E1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .points-pill {
+        margin-top: 9px; display: inline-flex; align-items: baseline; gap: 4px;
+        padding: 4px 14px; border-radius: 999px;
+        background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.16);
+    }
+    .podium-card--first .points-pill {
+        background: linear-gradient(135deg, #FBBF24 0%, #D97706 100%);
+        border-color: rgba(254, 243, 199, 0.7);
+        box-shadow: 0 6px 16px rgba(245, 158, 11, 0.35);
+    }
+    .points-val {
+        font-family: 'Barlow Condensed', 'Outfit', sans-serif;
+        font-size: 20px; font-weight: 800; color: #FFFFFF; line-height: 1;
+    }
+    .points-unit {
+        font-size: 10px; font-weight: 800; letter-spacing: 1px; color: #94A3B8;
+    }
+    .podium-card--first .points-val,
+    .podium-card--first .points-unit { color: #0B1628; }
+    .footer-bar {
+        display: flex; align-items: center; justify-content: space-between;
+        padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, 0.10);
+        font-size: 10px; font-weight: 700; letter-spacing: 1.5px; color: #94A3B8;
+    }
+    .footer-accent { color: {$theme['accent']}; }";
 
-    $imageUrl = generateNotificationBannerViaApi($html, $css, 800, 400);
+    $imageUrl = generateNotificationBannerViaApi($html, $css, 800, 450);
     return uploadNotificationBannerToCloudinary($imageUrl, 'ranking_banners');
 }
 
@@ -966,7 +1211,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['send_notification']))
 
                         $p_img = $row['profile_image_url'] ?? null;
                         if (!$p_img && !empty($row['profile_image'])) {
-                            $p_img = "https://res.cloudinary.com/" . ($_ENV['CLOUDINARY_CLOUD_NAME'] ?? "dffnuolqw") . "/image/upload/" . $row['profile_image'];
+                            $rawImg = trim((string) $row['profile_image']);
+                            if (preg_match('/^https?:\/\//i', $rawImg)) {
+                                $p_img = $rawImg;
+                            } elseif (str_contains($rawImg, '/')) {
+                                $p_img = "https://res.cloudinary.com/" . ($_ENV['CLOUDINARY_CLOUD_NAME'] ?? "dffnuolqw") . "/image/upload/" . ltrim($rawImg, '/');
+                            } elseif (is_file(__DIR__ . '/../uploads/users/' . basename($rawImg))) {
+                                $p_img = $base_url . "uploads/users/" . rawurlencode(basename($rawImg));
+                            } else {
+                                $p_img = "https://res.cloudinary.com/" . ($_ENV['CLOUDINARY_CLOUD_NAME'] ?? "dffnuolqw") . "/image/upload/" . $rawImg;
+                            }
                         }
                         if (!$p_img) $p_img = "https://res.cloudinary.com/" . ($_ENV['CLOUDINARY_CLOUD_NAME'] ?? "dffnuolqw") . "/image/upload/v1745678901/default_user_ovz6zt.png";
 
@@ -981,6 +1235,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['send_notification']))
 
                     $ranking_banner = generateRankingBanner([
                         'title' => $banner_title,
+                        'type' => $type,
                         'players' => $banner_players
                     ]);
 
