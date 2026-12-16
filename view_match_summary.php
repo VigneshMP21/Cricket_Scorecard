@@ -806,6 +806,14 @@ $full_commentary = $stmt->fetchAll(PDO::FETCH_ASSOC);
         background: #f59e0b;
     }
 
+    #match-summary-wrapper .bg-LB {
+        background: #0284c7;
+    }
+
+    #match-summary-wrapper .bg-TB {
+        background: #4f46e5;
+    }
+
     #match-summary-wrapper .inning-divider {
         background: #f1f5f9;
         padding: 12px 24px;
@@ -2520,6 +2528,14 @@ $full_commentary = $stmt->fetchAll(PDO::FETCH_ASSOC);
                             } else if ($ball['extra_type'] == 'no ball') {
                                 $ballClass = 'bg-NB';
                                 $ballText = 'NB';
+                            } else if ($ball['extra_type'] == 'leg bye') {
+                                $ballClass = 'bg-LB';
+                                $ballText = ((int) $ball['extra_runs'] > 0) ? ('LB+' . (int) $ball['extra_runs']) : 'LB';
+                            } else if ($ball['extra_type'] == 'bye') {
+                                $ballClass = 'bg-TB';
+                                $tbBat = (int) $ball['runs_scored'];
+                                $tbEx = (int) $ball['extra_runs'];
+                                $ballText = ($tbBat > 0 && $tbEx > 0) ? ($tbBat . '+TB' . $tbEx) : ($tbEx > 0 ? ('TB+' . $tbEx) : 'TB');
                             }
                             ?>
 

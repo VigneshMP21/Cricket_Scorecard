@@ -809,6 +809,14 @@ td {
   background: var(--warning);
 }
 
+.bg-LB {
+  background: #0284c7;
+}
+
+.bg-TB {
+  background: #4f46e5;
+}
+
 /* Ball Run Popup Animation */
 .run-popup-overlay {
   position: fixed;
@@ -2136,13 +2144,57 @@ td {
 /* Responsive Styles for Mobile Optimization */
 
 /* Prevent Global Overflow */
+html,
 body {
   overflow-x: hidden;
+  max-width: 100%;
+  overscroll-behavior-x: none;
+}
+
+.header,
+.container {
+  max-width: 100%;
+}
+
+.header {
+  overflow: hidden;
+}
+
+.live-status-row {
+  display: flex;
+  gap: 20px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+  width: 100%;
+  max-width: 100%;
+}
+
+.live-status-col {
+  flex: 1 1 300px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+@media (max-width: 600px) {
+  .live-status-row {
+    gap: 14px;
+  }
+
+  .live-status-col {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+
+  .match-target-bar {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
 }
 
 @media (max-width: 480px) {
   .container {
     padding: 0 10px;
+    overflow-x: hidden;
   }
 
   /* Header Compactness */
@@ -3747,6 +3799,81 @@ body {
     object-fit: cover;
     width: 100%;
     height: 100%;
+  }
+}
+
+@media (max-width: 600px) {
+  #graphRunsWicketsOverlay {
+    padding: 12px;
+  }
+
+  #graphRunsWicketsOverlay .graph-runs-wickets-card {
+    width: min(92vw, 400px);
+    max-width: 92vw;
+    aspect-ratio: 3 / 4;
+    max-height: 86dvh;
+    padding: 12px;
+    border-radius: 14px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+
+  #graphRunsWicketsOverlay .grw-header {
+    margin-bottom: 10px;
+    padding-bottom: 8px;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  #graphRunsWicketsOverlay .grw-title {
+    font-size: 1rem;
+    line-height: 1.2;
+  }
+
+  #graphRunsWicketsOverlay .grw-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    margin-bottom: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  #graphRunsWicketsOverlay .grw-graph-container {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+  }
+
+  #graphRunsWicketsOverlay .grw-footer {
+    padding: 10px;
+    flex-shrink: 0;
+  }
+
+  #graphRunsWicketsOverlay .grw-footer-item small {
+    font-size: 0.68rem;
+  }
+
+  #graphRunsWicketsOverlay .grw-footer-item .fw-bold {
+    font-size: 0.95rem;
+  }
+}
+
+@media (max-width: 400px) {
+  #graphRunsWicketsOverlay {
+    padding: 8px;
+  }
+
+  #graphRunsWicketsOverlay .graph-runs-wickets-card {
+    width: 94vw;
+    max-width: 94vw;
+    padding: 10px;
+  }
+
+  #graphRunsWicketsOverlay .grw-title {
+    font-size: 0.9rem;
   }
 }
 

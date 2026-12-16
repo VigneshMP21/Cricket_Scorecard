@@ -413,15 +413,11 @@ require_once '../../includes/header.php';
 
                             <!-- Extras & Wicket -->
                             <h6 class="fw-bold mb-3">Extras & Dismissal</h6>
-                            <div class="row g-2 mb-3">
-                                <div class="col-6">
-                                    <button class="btn btn-warning w-100 py-2 fw-bold text-dark scoring-btn"
-                                        onclick="openExtraOverlay('wide')">WD</button>
-                                </div>
-                                <div class="col-6">
-                                    <button class="btn btn-warning w-100 py-2 fw-bold text-dark scoring-btn"
-                                        onclick="openExtraOverlay('no ball')">NB</button>
-                                </div>
+                            <div class="mb-3">
+                                <button class="btn btn-warning w-100 py-2 fw-bold fs-5 text-dark shadow-sm scoring-btn"
+                                    type="button" onclick="openExtraOverlay('wide')">
+                                    <i class="fas fa-plus-circle me-2"></i>Extra Run
+                                </button>
                             </div>
 
                             <button class="btn btn-danger w-100 py-3 fw-bold fs-5 shadow rounded-pill scoring-btn"
@@ -598,32 +594,84 @@ require_once '../../includes/header.php';
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body p-4">
-                <div class="small text-muted fw-bold text-uppercase mb-2" id="extraRunsLabel">Runs</div>
-                <div class="row g-2 mb-3">
-                    <div class="col-4"><button class="btn btn-light border fw-bold w-100 py-3 fs-4 scoring-btn"
-                            onclick="scoreExtraRuns(0)">0</button></div>
-                    <div class="col-4"><button class="btn btn-light border fw-bold w-100 py-3 fs-4 scoring-btn"
-                            onclick="scoreExtraRuns(1)">1</button></div>
-                    <div class="col-4"><button class="btn btn-light border fw-bold w-100 py-3 fs-4 scoring-btn"
-                            onclick="scoreExtraRuns(2)">2</button></div>
-                    <div class="col-4"><button class="btn btn-light border fw-bold w-100 py-3 fs-4 scoring-btn"
-                            onclick="scoreExtraRuns(3)">3</button></div>
-                    <div class="col-4"><button class="btn btn-info text-white fw-bold w-100 py-3 fs-4 scoring-btn"
-                            onclick="scoreExtraRuns(4)">4</button></div>
-                    <div class="col-4"><button class="btn btn-success text-white fw-bold w-100 py-3 fs-4 scoring-btn"
-                            onclick="scoreExtraRuns(6)">6</button></div>
+                <div class="d-grid gap-2 mb-3" style="grid-template-columns: repeat(4, minmax(0, 1fr));">
+                    <button class="btn btn-sm btn-outline-warning text-dark fw-bold py-2 extra-type-switch scoring-btn"
+                        type="button" data-extra-type="wide" onclick="openExtraOverlay('wide')">WD</button>
+                    <button class="btn btn-sm btn-outline-warning text-dark fw-bold py-2 extra-type-switch scoring-btn"
+                        type="button" data-extra-type="no ball" onclick="openExtraOverlay('no ball')">NB</button>
+                    <button class="btn btn-sm btn-outline-info text-dark fw-bold py-2 extra-type-switch scoring-btn"
+                        type="button" data-extra-type="leg bye" onclick="openExtraOverlay('leg bye')">Leg Bye</button>
+                    <button class="btn btn-sm btn-outline-primary fw-bold py-2 extra-type-switch scoring-btn"
+                        type="button" data-extra-type="bye" onclick="openExtraOverlay('bye')">Throw Bye</button>
                 </div>
-                <div class="row g-2">
-                    <div class="col-6">
-                        <button class="btn btn-outline-warning text-dark fw-bold w-100 py-3 scoring-btn" type="button"
-                            id="extraSwitchBtn" onclick="switchExtraType()">WD</button>
+
+                <!-- Standard Extra Runs (WD, NB, Leg Bye) -->
+                <div id="extraStandardRunsSection">
+                    <div class="small text-muted fw-bold text-uppercase mb-2" id="extraRunsLabel">Runs</div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-4"><button id="extraZeroBtn"
+                                class="btn btn-light border fw-bold w-100 py-3 fs-4 scoring-btn"
+                                onclick="scoreExtraRuns(0)">0</button></div>
+                        <div class="col-4"><button class="btn btn-light border fw-bold w-100 py-3 fs-4 scoring-btn"
+                                onclick="scoreExtraRuns(1)">1</button></div>
+                        <div class="col-4"><button class="btn btn-light border fw-bold w-100 py-3 fs-4 scoring-btn"
+                                onclick="scoreExtraRuns(2)">2</button></div>
+                        <div class="col-4"><button class="btn btn-light border fw-bold w-100 py-3 fs-4 scoring-btn"
+                                onclick="scoreExtraRuns(3)">3</button></div>
+                        <div class="col-4"><button class="btn btn-info text-white fw-bold w-100 py-3 fs-4 scoring-btn"
+                                onclick="scoreExtraRuns(4)">4</button></div>
+                        <div class="col-4"><button class="btn btn-success text-white fw-bold w-100 py-3 fs-4 scoring-btn"
+                                onclick="scoreExtraRuns(6)">6</button></div>
                     </div>
-                    <div class="col-6">
-                        <button class="btn btn-outline-danger fw-bold w-100 py-3 scoring-btn" type="button"
-                            onclick="openExtraWicketModal()">
-                            <i class="fas fa-skull-crossbones me-1"></i>Wicket
-                        </button>
+                </div>
+
+                <!-- Throw Bye Runs + Batter Runs -->
+                <div id="extraThrowByeSection" style="display: none;">
+                    <div class="small text-muted fw-bold text-uppercase mb-2">Throw Bye Run</div>
+                    <div class="d-grid gap-2 mb-3" style="grid-template-columns: repeat(5, minmax(0, 1fr));">
+                        <button type="button" class="btn btn-light border fw-bold py-2 fs-5 throw-bye-run-btn scoring-btn"
+                            data-runs="1" onclick="selectThrowByeRuns(1)">1</button>
+                        <button type="button" class="btn btn-light border fw-bold py-2 fs-5 throw-bye-run-btn scoring-btn"
+                            data-runs="2" onclick="selectThrowByeRuns(2)">2</button>
+                        <button type="button" class="btn btn-light border fw-bold py-2 fs-5 throw-bye-run-btn scoring-btn"
+                            data-runs="3" onclick="selectThrowByeRuns(3)">3</button>
+                        <button type="button" class="btn btn-light border fw-bold py-2 fs-5 throw-bye-run-btn scoring-btn"
+                            data-runs="4" onclick="selectThrowByeRuns(4)">4</button>
+                        <button type="button" class="btn btn-light border fw-bold py-2 fs-5 throw-bye-run-btn scoring-btn"
+                            data-runs="6" onclick="selectThrowByeRuns(6)">6</button>
                     </div>
+
+                    <div class="small text-muted fw-bold text-uppercase mb-2">Batter Run</div>
+                    <div class="d-grid gap-2 mb-3" style="grid-template-columns: repeat(6, minmax(0, 1fr));">
+                        <button type="button" class="btn btn-light border fw-bold py-2 fs-5 throw-bye-batter-btn scoring-btn"
+                            data-runs="0" onclick="selectThrowByeBatterRuns(0)">0</button>
+                        <button type="button" class="btn btn-light border fw-bold py-2 fs-5 throw-bye-batter-btn scoring-btn"
+                            data-runs="1" onclick="selectThrowByeBatterRuns(1)">1</button>
+                        <button type="button" class="btn btn-light border fw-bold py-2 fs-5 throw-bye-batter-btn scoring-btn"
+                            data-runs="2" onclick="selectThrowByeBatterRuns(2)">2</button>
+                        <button type="button" class="btn btn-light border fw-bold py-2 fs-5 throw-bye-batter-btn scoring-btn"
+                            data-runs="3" onclick="selectThrowByeBatterRuns(3)">3</button>
+                        <button type="button" class="btn btn-light border fw-bold py-2 fs-5 throw-bye-batter-btn scoring-btn"
+                            data-runs="4" onclick="selectThrowByeBatterRuns(4)">4</button>
+                        <button type="button" class="btn btn-light border fw-bold py-2 fs-5 throw-bye-batter-btn scoring-btn"
+                            data-runs="6" onclick="selectThrowByeBatterRuns(6)">6</button>
+                    </div>
+
+                    <div class="alert alert-light border py-2 px-3 mb-3 text-center small fw-semibold" id="throwByeSummary">
+                        Batter: 0 + Throw Bye: 1 = Total: 1 Run
+                    </div>
+
+                    <button type="button" class="btn btn-primary w-100 py-3 fw-bold mb-3 scoring-btn"
+                        id="confirmThrowByeBtn" onclick="submitThrowBye()">
+                        Apply Throw Bye (1 Run)
+                    </button>
+                </div>
+
+                <div>
+                    <button class="btn btn-outline-danger fw-bold w-100 py-3 scoring-btn" type="button"
+                        onclick="openExtraWicketModal()">
+                        <i class="fas fa-skull-crossbones me-1"></i>Wicket
+                    </button>
                 </div>
             </div>
         </div>
@@ -1665,6 +1713,18 @@ require_once '../../includes/header.php';
             text = runs > 0 ? `NB+${runs}` : 'NB';
             if (hasWicket) text += '+W';
             bg = 'bg-warning text-dark border-warning';
+        } else if (extraType === 'leg bye') {
+            text = extraRuns > 0 ? `LB+${extraRuns}` : 'LB';
+            if (hasWicket) text += '+W';
+            bg = 'bg-info text-white border-info';
+        } else if (extraType === 'bye') {
+            if (runs > 0 && extraRuns > 0) {
+                text = `${runs}+TB${extraRuns}`;
+            } else {
+                text = extraRuns > 0 ? `TB+${extraRuns}` : 'TB';
+            }
+            if (hasWicket) text += '+W';
+            bg = 'bg-primary text-white border-primary';
         } else if (hasWicket) {
             text = 'W';
             bg = 'bg-danger text-white border-danger';
@@ -2148,15 +2208,68 @@ require_once '../../includes/header.php';
     }
 
     function shortExtraLabel(type) {
-        return type === 'wide' ? 'WD' : 'NB';
+        if (type === 'wide') return 'WD';
+        if (type === 'no ball') return 'NB';
+        if (type === 'leg bye') return 'LB';
+        if (type === 'bye') return 'TB';
+        return 'Extra';
     }
 
     function normalizeExtraType(type) {
-        return type === 'wide' ? 'wide' : 'no ball';
+        const clean = String(type || '').toLowerCase().trim();
+        if (clean === 'wide') return 'wide';
+        if (clean === 'no ball') return 'no ball';
+        if (clean === 'leg bye') return 'leg bye';
+        if (clean === 'bye' || clean === 'throw bye') return 'bye';
+        return 'wide';
     }
+
+    let pendingThrowByeRuns = 1;
+    let pendingThrowByeBatterRuns = 0;
 
     function resetPendingExtra() {
         pendingExtraType = null;
+        pendingThrowByeRuns = 1;
+        pendingThrowByeBatterRuns = 0;
+    }
+
+    function updateThrowByeUI() {
+        document.querySelectorAll('#extraModal .throw-bye-run-btn').forEach((btn) => {
+            const val = parseInt(btn.dataset.runs || '0', 10);
+            const active = val === pendingThrowByeRuns;
+            btn.classList.toggle('btn-primary', active);
+            btn.classList.toggle('text-white', active);
+            btn.classList.toggle('btn-light', !active);
+        });
+
+        document.querySelectorAll('#extraModal .throw-bye-batter-btn').forEach((btn) => {
+            const val = parseInt(btn.dataset.runs || '0', 10);
+            const active = val === pendingThrowByeBatterRuns;
+            btn.classList.toggle('btn-dark', active);
+            btn.classList.toggle('text-white', active);
+            btn.classList.toggle('btn-light', !active);
+        });
+
+        const total = pendingThrowByeBatterRuns + pendingThrowByeRuns;
+        const unit = total === 1 ? 'Run' : 'Runs';
+        const summary = document.getElementById('throwByeSummary');
+        const confirmBtn = document.getElementById('confirmThrowByeBtn');
+        if (summary) {
+            summary.innerText = `Batter: ${pendingThrowByeBatterRuns} + Throw Bye: ${pendingThrowByeRuns} = Total: ${total} ${unit}`;
+        }
+        if (confirmBtn) {
+            confirmBtn.innerText = `Apply Throw Bye (${total} ${unit})`;
+        }
+    }
+
+    function selectThrowByeRuns(runs) {
+        pendingThrowByeRuns = Math.max(1, parseInt(runs || '1', 10));
+        updateThrowByeUI();
+    }
+
+    function selectThrowByeBatterRuns(runs) {
+        pendingThrowByeBatterRuns = Math.max(0, parseInt(runs || '0', 10));
+        updateThrowByeUI();
     }
 
     function openExtraOverlay(type) {
@@ -2164,35 +2277,74 @@ require_once '../../includes/header.php';
         pendingExtraType = normalizeExtraType(type);
         pendingRunOutRuns = 0;
 
-        const currentLabel = shortExtraLabel(pendingExtraType);
-        const switchType = pendingExtraType === 'wide' ? 'no ball' : 'wide';
-        const switchLabel = shortExtraLabel(switchType);
+        const titleMap = {
+            'wide': 'WD Details',
+            'no ball': 'NB Details',
+            'leg bye': 'Leg Bye Details',
+            'bye': 'Throw Bye Details'
+        };
+        const labelMap = {
+            'wide': 'Runs completed',
+            'no ball': 'Batter runs',
+            'leg bye': 'Leg Bye runs',
+            'bye': 'Throw Bye runs'
+        };
 
-        document.getElementById('extraModalTitle').innerText = `${currentLabel} Details`;
-        document.getElementById('extraRunsLabel').innerText = pendingExtraType === 'wide' ? 'Runs completed' : 'Batter runs';
-        document.getElementById('extraSwitchBtn').innerText = switchLabel;
-        document.getElementById('extraSwitchBtn').dataset.extraType = switchType;
+        document.getElementById('extraModalTitle').innerText = titleMap[pendingExtraType] || 'Extra Runs';
+        document.getElementById('extraRunsLabel').innerText = labelMap[pendingExtraType] || 'Runs';
+
+        const isThrowBye = pendingExtraType === 'bye';
+        const stdSection = document.getElementById('extraStandardRunsSection');
+        const tbSection = document.getElementById('extraThrowByeSection');
+        if (stdSection) stdSection.style.display = isThrowBye ? 'none' : 'block';
+        if (tbSection) tbSection.style.display = isThrowBye ? 'block' : 'none';
+
+        if (isThrowBye) {
+            pendingThrowByeRuns = 1;
+            pendingThrowByeBatterRuns = 0;
+            updateThrowByeUI();
+        }
+
+        const zeroBtn = document.getElementById('extraZeroBtn');
+        if (zeroBtn) {
+            const isLegBye = pendingExtraType === 'leg bye';
+            zeroBtn.disabled = isLegBye;
+            zeroBtn.classList.toggle('opacity-50', isLegBye);
+        }
+
+        document.querySelectorAll('#extraModal .extra-type-switch').forEach((btn) => {
+            const isCurrent = btn.dataset.extraType === pendingExtraType;
+            btn.classList.toggle('active', isCurrent);
+            btn.setAttribute('aria-pressed', isCurrent ? 'true' : 'false');
+        });
 
         bootstrap.Modal.getOrCreateInstance(document.getElementById('extraModal')).show();
     }
 
-    function switchExtraType() {
-        const switchBtn = document.getElementById('extraSwitchBtn');
-        openExtraOverlay(switchBtn.dataset.extraType || 'wide');
-    }
-
     function scoreExtraRuns(runs) {
         if (!pendingExtraType) return;
+        if ((pendingExtraType === 'leg bye' || pendingExtraType === 'bye') && runs <= 0) return;
         addExtra(pendingExtraType, runs);
     }
 
-    function addExtra(type, runs = 0) {
+    function submitThrowBye() {
+        if (pendingExtraType !== 'bye' || pendingThrowByeRuns <= 0) return;
+        addExtra('bye', pendingThrowByeRuns, pendingThrowByeBatterRuns);
+    }
+
+    function addExtra(type, runs = 0, batterRuns = 0) {
         if (!validatePlayers()) return;
         const formData = new FormData();
         formData.append('action', 'score_update');
-        formData.append('runs', runs);
         formData.append('is_wicket', 'false');
         formData.append('extra_type', type);
+        if (type === 'bye') {
+            formData.append('runs', batterRuns);
+            formData.append('batter_runs', batterRuns);
+            formData.append('throw_bye_runs', runs);
+        } else {
+            formData.append('runs', runs);
+        }
         sendRequest(formData, () => {
             closeModals();
             resetPendingExtra();
@@ -2280,6 +2432,11 @@ require_once '../../includes/header.php';
         formData.append('is_wicket', 'true');
         formData.append('wicket_type', type);
         if (pendingExtraType) formData.append('extra_type', pendingExtraType);
+        if (pendingExtraType === 'bye') {
+            const batRuns = pendingRunOutRuns > 0 ? pendingRunOutRuns : pendingThrowByeBatterRuns;
+            formData.append('batter_runs', batRuns);
+            formData.append('throw_bye_runs', pendingThrowByeRuns);
+        }
         if (fielderId) formData.append('fielder_id', fielderId);
         if (wicketPlayerId) formData.append('wicket_player_id', wicketPlayerId);
 

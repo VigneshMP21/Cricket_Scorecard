@@ -446,12 +446,12 @@ try {
         $current_over_balls = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
         // Get last finished over's bowler to prevent consecutive overs
-        $stmt = $pdo->prepare("SELECT count(*) FROM ball_by_ball WHERE match_id = ? AND inning_number = ? AND extra_type IS NULL");
+        $stmt = $pdo->prepare("SELECT count(*) FROM ball_by_ball WHERE match_id = ? AND inning_number = ? AND (extra_type IS NULL OR extra_type NOT IN ('wide', 'no ball'))");
         $stmt->execute([$match_id, $innings['inning_number']]);
         $total_legal_balls = (int) $stmt->fetchColumn();
 
         if ($total_legal_balls > 0 && $total_legal_balls % 6 === 0) {
-            $stmt = $pdo->prepare("SELECT bowler_id FROM ball_by_ball WHERE match_id = ? AND inning_number = ? AND extra_type IS NULL ORDER BY id DESC LIMIT 1");
+            $stmt = $pdo->prepare("SELECT bowler_id FROM ball_by_ball WHERE match_id = ? AND inning_number = ? AND (extra_type IS NULL OR extra_type NOT IN ('wide', 'no ball')) ORDER BY id DESC LIMIT 1");
             $stmt->execute([$match_id, $innings['inning_number']]);
             $last_over_bowler_id = $stmt->fetchColumn();
         }

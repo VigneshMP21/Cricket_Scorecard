@@ -65,9 +65,9 @@ if (!isset($_COOKIE['cpt_viewer_id'])) {
 
 
             <!-- Current Play Status -->
-            <div class="row" style="display:flex; gap:20px; flex-wrap:wrap; margin-bottom:20px;">
+            <div class="live-status-row">
                 <!-- Current Batters -->
-                <div style="flex:1; min-width:300px;" class="table-container">
+                <div class="table-container live-status-col">
                     <h4 id="liveBattingHeader"
                         style="padding:15px; border-bottom:1px solid #eee; color:var(--primary);"><i
                             class="fas fa-bat-ball"></i> Batting</h4>
@@ -86,7 +86,7 @@ if (!isset($_COOKIE['cpt_viewer_id'])) {
                     </table>
                 </div>
                 <!-- Current Bowler -->
-                <div style="flex:1; min-width:300px;" class="table-container">
+                <div class="table-container live-status-col">
                     <h4 id="liveBowlingHeader" style="padding:15px; border-bottom:1px solid #eee; color:var(--danger);">
                         <i class="fas fa-baseball-ball"></i> Bowling
                     </h4>
@@ -160,7 +160,7 @@ if (!isset($_COOKIE['cpt_viewer_id'])) {
 
         <!-- Teams Tab -->
         <div id="teams" class="tab-content">
-            <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap:20px;">
+            <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap:20px;">
                 <div class="table-container" id="team1Container">
                     <!-- Populated by JS -->
                     <h3 style="padding:15px;" id="team1Name">Team 1</h3>
@@ -2201,6 +2201,18 @@ if (!isset($_COOKIE['cpt_viewer_id'])) {
                 text = runs > 0 ? `NB+${runs}` : 'NB';
                 if (hasWicket) text += '+W';
                 cls = 'bg-NB';
+            } else if (extraType === 'leg bye') {
+                text = extraRuns > 0 ? `LB+${extraRuns}` : 'LB';
+                if (hasWicket) text += '+W';
+                cls = 'bg-LB';
+            } else if (extraType === 'bye') {
+                if (runs > 0 && extraRuns > 0) {
+                    text = `${runs}+TB${extraRuns}`;
+                } else {
+                    text = extraRuns > 0 ? `TB+${extraRuns}` : 'TB';
+                }
+                if (hasWicket) text += '+W';
+                cls = 'bg-TB';
             } else if (hasWicket) {
                 text = 'W';
                 cls = 'bg-W';
@@ -3189,7 +3201,7 @@ if (!isset($_COOKIE['cpt_viewer_id'])) {
                     }
 
                 } else {
-                    if (ball.extra_type && ['wide', 'no ball'].includes(ball.extra_type.toLowerCase())) {
+                    if (ball.extra_type && ['wide', 'no ball', 'bye', 'leg bye'].includes(ball.extra_type.toLowerCase())) {
                         popupVal = display.text;
                     }
 
@@ -3204,7 +3216,8 @@ if (!isset($_COOKIE['cpt_viewer_id'])) {
 
                 // 3. Over Summary
                 // Check if this ball ends an over (6th legal ball)
-                if (ball.ball_number == 6 && ball.extra_type === null && !summarizedOvers.has(ball.over_number)) {
+                const isLegalOverEndBall = !ball.extra_type || !['wide', 'no ball'].includes(String(ball.extra_type).toLowerCase());
+                if (ball.ball_number == 6 && isLegalOverEndBall && !summarizedOvers.has(ball.over_number)) {
                     // We need to calculate runs/wickets for THIS over
                     // Since we are processing chronologically, we can look back at the bubbles for current over 
                     // or just calculate from the 'recent' array balls that match this over number
@@ -4018,6 +4031,14 @@ if (!isset($_COOKIE['cpt_viewer_id'])) {
             } else if (typeof nVal === 'string' && (nVal === 'NB' || nVal.startsWith('NB+'))) {
                 colorCls = 'W'; // Red style
                 audioKey = 'danger';
+            } else if (typeof nVal === 'string' && (nVal === 'LB' || nVal.startsWith('LB+'))) {
+                colorCls = '1';
+                popup.classList.add('run-regular', 'run-regular-1');
+                if (captionEl) captionEl.textContent = 'LEG BYE';
+            } else if (typeof nVal === 'string' && (nVal === 'TB' || nVal.startsWith('TB+') || /^\d+\+TB\d+/.test(nVal))) {
+                colorCls = '2';
+                popup.classList.add('run-regular', 'run-regular-2');
+                if (captionEl) captionEl.textContent = /^\d+\+TB/.test(nVal) ? 'BAT + THROW BYE' : 'THROW BYE';
             } else if (nVal == 4) {
                 colorCls = '4'; // Green
                 audioKey = 'batHit';

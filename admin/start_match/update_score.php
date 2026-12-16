@@ -609,6 +609,30 @@ $commentary_templates = [
         "Bowler frustration visible ❌\nSmall mistake big impact kudukkum.",
         
         "Pressure making bowlers nervous 📈\nMatch intensity semma high."
+    ],
+
+    'LB' => [
+        "Pad la pattu run eduthutaanga 🦵\nLeg bye signal vandhuduchu!",
+        
+        "Leg side deflection 🎯\nSmart running between the wickets!",
+        
+        "Thigh pad bounce and quick single 🏃\nLeg byes added to the total.",
+        
+        "Sharp running on the leg bye ⚡\nBatters stealing crucial runs.",
+        
+        "Ball off the pads 👟\nUmpire signals leg bye clearly!"
+    ],
+
+    'TB' => [
+        "Throw bye! Overthrow bonus runs 🎯\nFielding side ku pressure adhigam aagudhu!",
+        
+        "Direct throw miss aachu 🚨\nExtra runs gift pannitaanga!",
+        
+        "Byes / Throw bye runs 🏃\nKeeper beat panni boundary side pogudhu!",
+        
+        "Wild throw and easy runs 🎁\nBatters alert aah oditaanga!",
+        
+        "Extra bye runs added 📈\nSmall fielding lapse turns costly!"
     ]
 ];
 
@@ -695,24 +719,30 @@ try {
         $stmt->execute([$runs, $is_wicket, $innings['id']]);
 
         // Reverse Batter Stats
+        $last_extra_type = strtolower(trim((string) ($last_ball['extra_type'] ?? '')));
+        $was_legal_ball = !in_array($last_extra_type, ['wide', 'no ball'], true);
+
         $stmt = $pdo->prepare("
             UPDATE match_statistics 
             SET runs_scored = GREATEST(0, runs_scored - ?), 
-                balls_faced = GREATEST(0, balls_faced - (CASE WHEN ? IS NULL THEN 1 ELSE 0 END)),
+                balls_faced = GREATEST(0, balls_faced - ?),
                 fours = GREATEST(0, fours - (CASE WHEN ? = 4 THEN 1 ELSE 0 END)),
                 sixes = GREATEST(0, sixes - (CASE WHEN ? = 6 THEN 1 ELSE 0 END))
             WHERE match_id = ? AND player_id = ? AND inning_number = ?
         ");
-        $stmt->execute([$last_ball['runs_scored'], $last_ball['extra_type'], $last_ball['runs_scored'], $last_ball['runs_scored'], $match_id, $last_ball['batsman_id'], $last_ball['inning_number']]);
+        $stmt->execute([$last_ball['runs_scored'], $was_legal_ball ? 1 : 0, $last_ball['runs_scored'], $last_ball['runs_scored'], $match_id, $last_ball['batsman_id'], $last_ball['inning_number']]);
 
         // Reverse Bowler Stats (Runs and Wickets)
         // We calculate new overs after this, then update all at once or separately
         // For now, let's keep it robust. Find balls remaining for this bowler.
-        $stmt_b = $pdo->prepare("SELECT count(*) FROM ball_by_ball WHERE match_id = ? AND inning_number = ? AND bowler_id = ? AND id != ? AND extra_type IS NULL");
+        $stmt_b = $pdo->prepare("SELECT count(*) FROM ball_by_ball WHERE match_id = ? AND inning_number = ? AND bowler_id = ? AND id != ? AND (extra_type IS NULL OR extra_type NOT IN ('wide', 'no ball'))");
         $stmt_b->execute([$match_id, $innings['inning_number'], $last_ball['bowler_id'], $last_ball['id']]);
         $b_balls = $stmt_b->fetchColumn();
         $b_overs = floor($b_balls / 6) . '.' . ($b_balls % 6);
 
+        $bowler_undo_runs = in_array($last_extra_type, ['bye', 'leg bye'], true)
+            ? (int) $last_ball['runs_scored']
+            : $runs;
         $stmt = $pdo->prepare("
             UPDATE match_statistics 
             SET runs_conceded = GREATEST(0, runs_conceded - ?), 
@@ -720,14 +750,14 @@ try {
                 overs_bowled = ?
             WHERE match_id = ? AND player_id = ? AND inning_number = ?
         ");
-        $stmt->execute([$runs, $is_bowler_wicket, $b_overs, $match_id, $last_ball['bowler_id'], $last_ball['inning_number']]);
+        $stmt->execute([$bowler_undo_runs, $is_bowler_wicket, $b_overs, $match_id, $last_ball['bowler_id'], $last_ball['inning_number']]);
 
         // Delete Ball
         $stmt = $pdo->prepare("DELETE FROM ball_by_ball WHERE id = ?");
         $stmt->execute([$last_ball['id']]);
 
         // Recalculate Overs
-        $stmt = $pdo->prepare("SELECT count(*) FROM ball_by_ball WHERE match_id = ? AND inning_number = ? AND extra_type IS NULL");
+        $stmt = $pdo->prepare("SELECT count(*) FROM ball_by_ball WHERE match_id = ? AND inning_number = ? AND (extra_type IS NULL OR extra_type NOT IN ('wide', 'no ball'))");
         $stmt->execute([$match_id, $innings['inning_number']]);
         $valid_balls = $stmt->fetchColumn();
         $overs = floor($valid_balls / 6) . '.' . ($valid_balls % 6);
@@ -765,28 +795,54 @@ try {
         $runs = (int) $_POST['runs'];
         $is_wicket = ($_POST['is_wicket'] === 'true');
         $wicket_type = $_POST['wicket_type'] ?? null;
-        $extra_type = $_POST['extra_type'] ?? null;
+        $extra_type = isset($_POST['extra_type']) && trim((string) $_POST['extra_type']) !== ''
+            ? strtolower(trim((string) $_POST['extra_type']))
+            : null;
+        if ($extra_type === 'throw bye') {
+            $extra_type = 'bye';
+        }
         $fielder_id = isset($_POST['fielder_id']) ? (int) $_POST['fielder_id'] : null;
         $wicket_player_id = isset($_POST['wicket_player_id']) ? (int) $_POST['wicket_player_id'] : $striker_id;
 
-        $runs_scored = ($extra_type === 'wide') ? 0 : $runs;
-        $extra_runs = ($extra_type) ? (1 + ($extra_type === 'wide' ? $runs : 0)) : 0;
-        if ($extra_type === 'no ball') {
+        if ($extra_type === 'wide') {
+            $runs_scored = 0;
+            $extra_runs = 1 + $runs;
+        } elseif ($extra_type === 'no ball') {
             $runs_scored = $runs;
             $extra_runs = 1;
+        } elseif ($extra_type === 'bye') {
+            if (isset($_POST['throw_bye_runs'])) {
+                $runs_scored = max(0, (int) ($_POST['batter_runs'] ?? $runs));
+                $extra_runs = max(0, (int) $_POST['throw_bye_runs']);
+            } else {
+                $runs_scored = 0;
+                $extra_runs = $runs;
+            }
+        } elseif ($extra_type === 'leg bye') {
+            $runs_scored = 0;
+            $extra_runs = $runs;
+        } else {
+            $runs_scored = $runs;
+            $extra_runs = 0;
         }
 
         $total_delivery_runs = $runs_scored + $extra_runs;
         $is_legal_ball = ($extra_type !== 'wide' && $extra_type !== 'no ball');
 
-        $stmt = $pdo->prepare("SELECT count(*) FROM ball_by_ball WHERE match_id = ? AND inning_number = ? AND extra_type IS NULL");
+        $stmt = $pdo->prepare("SELECT count(*) FROM ball_by_ball WHERE match_id = ? AND inning_number = ? AND (extra_type IS NULL OR extra_type NOT IN ('wide', 'no ball'))");
         $stmt->execute([$match_id, $innings['inning_number']]);
         $valid_balls_prev = $stmt->fetchColumn();
 
         $over_number = floor($valid_balls_prev / 6);
         $ball_number = ($valid_balls_prev % 6) + 1;
 
-        $comm_event = $is_wicket ? ($wicket_type ?: 'W') : ($extra_type === 'wide' ? 'WD' : ($extra_type === 'no ball' ? 'NB' : $runs_scored));
+        $extra_comm_map = [
+            'wide' => 'WD',
+            'no ball' => 'NB',
+            'leg bye' => 'LB',
+            'bye' => 'TB',
+        ];
+        $comm_event = $is_wicket ? ($wicket_type ?: 'W') : ($extra_comm_map[$extra_type] ?? $runs_scored);
         $commentary = generateCommentary($comm_event);
 
         // Insert Ball
@@ -830,21 +886,27 @@ try {
         $stmt = $pdo->prepare("INSERT IGNORE INTO match_statistics (match_id, player_id, team_id, inning_number) VALUES (?, ?, ?, ?)");
         $stmt->execute([$match_id, $bowler_id, $innings['bowling_team_id'], $innings['inning_number']]);
 
-        $stmt_b = $pdo->prepare("SELECT count(*) FROM ball_by_ball WHERE match_id = ? AND inning_number = ? AND bowler_id = ? AND extra_type IS NULL");
+        $stmt_b = $pdo->prepare("SELECT count(*) FROM ball_by_ball WHERE match_id = ? AND inning_number = ? AND bowler_id = ? AND (extra_type IS NULL OR extra_type NOT IN ('wide', 'no ball'))");
         $stmt_b->execute([$match_id, $innings['inning_number'], $bowler_id]);
         $b_balls = $stmt_b->fetchColumn();
         $b_overs = floor($b_balls / 6) . '.' . ($b_balls % 6);
         // Robust check for run out - bowler doesn't get credit
         $is_run_out = ($wicket_type && strtolower(trim($wicket_type)) === 'run out');
         $bowler_wicket = ($is_wicket && !$is_run_out) ? 1 : 0;
+        $bowler_runs_conceded = in_array($extra_type, ['bye', 'leg bye'], true)
+            ? $runs_scored
+            : $total_delivery_runs;
 
         $stmt = $pdo->prepare("UPDATE match_statistics SET runs_conceded = runs_conceded + ?, wickets_taken = wickets_taken + ?, overs_bowled = ? WHERE match_id = ? AND player_id = ? AND inning_number = ?");
-        $stmt->execute([$total_delivery_runs, $bowler_wicket, $b_overs, $match_id, $bowler_id, $innings['inning_number']]);
+        $stmt->execute([$bowler_runs_conceded, $bowler_wicket, $b_overs, $match_id, $bowler_id, $innings['inning_number']]);
 
         // Swap Logic
         $new_striker = $striker_id;
         $new_non_striker = $non_striker_id;
-        if ($runs % 2 != 0) {
+        $crossing_runs = in_array($extra_type, ['bye', 'leg bye'], true)
+            ? $total_delivery_runs
+            : $runs;
+        if ($crossing_runs % 2 != 0) {
             $temp = $new_striker;
             $new_striker = $new_non_striker;
             $new_non_striker = $temp;
